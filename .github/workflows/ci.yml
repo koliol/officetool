@@ -1,0 +1,82 @@
+name: CI
+
+# 存在的理由：
+#   仓库此前零 CI，189/209/285 这几个测试数只能靠人工跑，前端更是从未在
+#   真实 node 环境里构建过（见 docs/STATUS.md「鉴权相关的已知缺口」）。
+#   这里把两件事固化成每次推送都要过的门：后端全量测试、前端真实构建。
+#
+# 说明：后端放在 windows-latest，因为 Dzjlb.Desktop 是 net8.0-windows +
+#   SelfContained + win-x64，Windows 上构建最接近真实交付形态。
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: 后端 · 构建与测试
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: 还原
+        run: dotnet restore Dzjlb.sln
+
+      - name: 构建（Release）
+        run: dotnet build Dzjlb.sln -c Release --no-restore
+
+      - name: 测试
+        run: >
+          dotnet test Dzjlb.sln -c Release --no-build
+          --logger "trx;LogFileName=results.trx"
+          --results-directory TestResults
+
+      - name: 上传测试报告
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
+          retention-days: 14
+
+  frontend:
+    name: 前端 · 真实构建
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安装依赖（严格按 lock 文件）
+        run: npm ci
+
+      - name: 构建（产出到 src/Dzjlb.Api/wwwroot）
+        run: npm run build
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: webdist
+          path: src/Dzjlb.Api/wwwroot
+          retention-days: 7
