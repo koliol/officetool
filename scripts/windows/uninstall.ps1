@@ -27,7 +27,7 @@ if ($svc) {
     Write-Host "服务 $ServiceName 不存在，跳过。"
 }
 
-$ruleName = "Dzjlb-$Port"
+$ruleName = "$ServiceName-$Port"
 Write-Host "删除防火墙规则 $ruleName ..."
 & netsh advfirewall firewall delete rule name=$ruleName | Out-Null
 

@@ -219,7 +219,7 @@ if (-not $WhatIf) {
 
     # ── 5. 防火墙 ────────────────────────────────────────────────────
     Write-Host "`n== 5. 防火墙 ==" -ForegroundColor Cyan
-    $ruleName = "Dzjlb-$Port"
+    $ruleName = "$ServiceName-$Port"
     & netsh advfirewall firewall delete rule name=$ruleName | Out-Null
     & netsh advfirewall firewall add rule name=$ruleName dir=in action=allow protocol=TCP localport=$port | Out-Null
 
