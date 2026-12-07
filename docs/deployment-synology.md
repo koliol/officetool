@@ -574,6 +574,46 @@ DZJLB_USER=admin DZJLB_PASS='...' bash scripts/api-smoke.sh
 
 ---
 
+## 七之二、从旧版本（officetool）迁移到 DZJLB
+
+旧部署的容器、卷、数据库文件都带 `officetool` 前缀；DZJLB 用的是 `dzjlb` 前缀，
+两者识别特征完全不同。**数据可以完整保留**，按下面四步搬一次即可：
+
+```bash
+D=/usr/local/bin/docker
+# 1) 新建目录并解包（不要覆盖旧目录，留着回滚）
+mkdir -p /volume1/docker/dzjlb
+tar xzf dzjlb-deploy.tgz -C /volume1/docker/dzjlb
+
+# 2) 停旧容器（先别删），把三个命名卷复制到新卷
+$D stop officetool
+for v in state keys logs; do
+  $D volume create dzjlb-$v
+  $D run --rm -v officetool-$v:/from -v dzjlb-$v:/to --entrypoint sh officetool:1.0.0 \
+    -c "cp -a /from/. /to/" || true
+done
+
+# 3) 数据库文件名必须改成 dzjlb.db（内容不动）
+$D run --rm -v dzjlb-state:/v --entrypoint sh officetool:1.0.0 \
+  -c 'mv /v/officetool.db /v/dzjlb.db'
+
+# 4) 启新容器
+cd /volume1/docker/dzjlb && $D compose up -d --build
+```
+
+迁移后**所有人需要重新登录一次**：Cookie 名从 `OfficeTool.Auth` 变成 `Dzjlb.Auth`，
+Data Protection 应用名也从 `OfficeTool` 改成 `Dzjlb`（旧密钥环不再解新部署的凭据）。
+账号、密码、项目、模板、记录都不受影响。
+
+确认新实例正常后，再清理旧的容器与目录：
+
+```bash
+$D rm officetool
+# 旧卷先留几天再删：docker volume rm officetool-state officetool-keys officetool-logs
+```
+
+---
+
 ## 八、安全提醒
 
 1. **鉴权默认开启**。`Auth__Enabled=false` 是完全放行形态，仅限可信内网。

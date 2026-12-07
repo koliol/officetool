@@ -89,6 +89,29 @@ Select-String -Path "C:\DzjlbData\logs\dzjlb-*.log" -Pattern "初始密码"
 .\uninstall.ps1 -RemoveData   # 连数据一起删（不可恢复！）
 ```
 
+## 从旧版本（OfficeTool）迁移到 DZJLB
+
+旧版的服务名/目录/数据库文件都带 `OfficeTool` 前缀，新版是 `Dzjlb`。数据可完整保留：
+
+```powershell
+# 管理员 PowerShell
+Stop-Service OfficeTool
+
+# 1) 建新数据目录，把数据库改名搬过去（内容不动）
+New-Item -ItemType Directory -Force C:\DzjlbData\state, C:\DzjlbData\keys, C:\DzjlbData\logs | Out-Null
+Copy-Item C:\OfficeToolData\state\officetool.db C:\DzjlbData\state\dzjlb.db
+Copy-Item C:\OfficeToolData\keys\* C:\DzjlbData\keys\ -Recurse
+
+# 2) 卸载旧服务（默认保留旧数据目录，作为备份）
+.\uninstall.ps1 -InstallDir C:\OfficeTool -DataDir C:\OfficeToolData -ServiceName OfficeTool -Port 8080
+
+# 3) 安装新版（默认服务名 Dzjlb、程序 C:\Dzjlb、数据 C:\DzjlbData）
+.\install.ps1
+```
+
+迁移后所有用户需重新登录一次（Cookie 名与 Data Protection 应用名都变了），
+账号密码、项目、模板、记录不受影响。确认新版正常后，`C:\OfficeToolData` 可自行删除。
+
 ## 与 Docker 部署的配置差异
 
 | 项 | Docker（群晖） | Windows 原生 |

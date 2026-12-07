@@ -11,6 +11,26 @@
 
 依据《Office 文档管理工具 完整设计文档 V1.0》实现。
 
+## 与 `officetool-web`（文件管理线）的区别
+
+本仓库是 **DZJLB（检验记录 / ELN）**，与旧的文件管理线（发布包 `officetool-web-*.tar.gz`）
+是**两套独立产品**，可以同时装在同一台机器或同一台 NAS 上。识别特征全部不同，互不覆盖：
+
+| 识别项 | DZJLB（本仓库） | officetool-web（旧线） |
+|---|---|---|
+| 工程 / 解决方案 | `Dzjlb.sln`、`Dzjlb.Api` | `officetool` |
+| Windows 服务 | `Dzjlb` | `officetool` 相关服务 |
+| 程序 / 数据目录 | `C:\Dzjlb`、`C:\DzjlbData` | `C:\OfficeTool`、`C:\OfficeToolData` |
+| Docker | 镜像 `dzjlb:1.0.0`、容器 `dzjlb`、卷 `dzjlb-state/keys/logs` | `officetool` |
+| 群晖部署目录 | `/volume1/docker/dzjlb` | `/volume1/docker/officetool` |
+| 数据库文件 | `dzjlb.db` | `officetool.db` |
+| 登录 Cookie | `Dzjlb.Auth` | `OfficeTool.Auth` |
+| 自定义协议 | `dzjlb://` | `officetool://` |
+| 日志文件 | `dzjlb-<日期>.log` | `officetool-<日期>.log` |
+
+> 从旧版本升级到 DZJLB 时，数据库文件名要从 `officetool.db` 改成 `dzjlb.db`（内容无需改动）；
+> Cookie 名与 Data Protection 应用名已变，用户需重新登录一次，属预期行为。
+
 > 状态与需求覆盖 → **[docs/STATUS.md](docs/STATUS.md)**
 > 部署一：群晖 NAS（Docker） → **[docs/deployment-synology.md](docs/deployment-synology.md)**
 > 部署二：Windows 原生（Windows 服务） → **[docs/deployment-windows-native.md](docs/deployment-windows-native.md)**
