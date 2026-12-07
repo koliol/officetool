@@ -246,8 +246,36 @@ public sealed class ElnFlowTests
         Assert.NotNull(submitted.SubmittedAt);
         Assert.Equal("tester", submitted.SubmittedBy);
 
-        // 5) 提交后不允许再改
-        await Assert.ThrowsAsync<ConflictException>(() => h.Records.SaveDraftAsync(record.Id, data));
+        // 5) 提交后仍可修改：保存即产生一次修订，且旧值留在快照里
+        var corrected = JsonDocument.Parse($$"""
+        {
+          "productName": {{byField["productName"].Value.GetRawText()}},
+          "batchNo": "20260902",
+          "testDate": "2026-11-06",
+          "method": "光阻法",
+          "items": {{byField["items"].Value.GetRawText()}},
+          "result": "符合规定"
+        }
+        """).RootElement.Clone();
+
+        var revised = await h.Records.SaveDraftAsync(record.Id, corrected, "批号录错一位");
+        Assert.Equal(RecordStatus.Submitted, Enum.Parse<RecordStatus>(revised.Status));
+        Assert.Equal(1, revised.Revision);
+        Assert.Equal("20260902", revised.Data.GetProperty("batchNo").GetString());
+
+        var revisions = await h.Records.GetRevisionsAsync(record.Id);
+        Assert.Single(revisions);
+        Assert.Equal("批号录错一位", revisions[0].Reason);
+
+        // 快照里必须是改之前的值，否则"上一版写了什么"无从回答
+        var snapshot = await h.Db.RecordRevisions.AsNoTracking()
+            .SingleAsync(r => r.RecordId == record.Id && r.Revision == 1);
+        using var snapshotDoc = JsonDocument.Parse(snapshot.DataJson);
+        Assert.Equal("20260901", snapshotDoc.RootElement.GetProperty("batchNo").GetString());
+
+        // 内容没变时不该产生空修订
+        var untouched = await h.Records.SaveDraftAsync(record.Id, corrected);
+        Assert.Equal(1, untouched.Revision);
 
         // 6) 审计有记录
         var runs = await h.Extraction.ListRunsAsync(record.Id);

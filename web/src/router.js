@@ -17,6 +17,7 @@ import { reactive } from 'vue'
 export const routes = [
   { path: '/', name: 'workspace', title: '记录中心' },
   { path: '/record', name: 'record', title: '填写记录' },
+  { path: '/print-record', name: 'print-record', title: '打印记录' },
   { path: '/templates', name: 'templates', title: '模板库' },
   { path: '/template-editor', name: 'template-editor', title: '模板设计' },
   { path: '/legacy-files', name: 'legacy-files', title: '历史文件' },

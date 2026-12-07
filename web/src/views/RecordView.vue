@@ -12,8 +12,8 @@ import FormRenderer from '../components/eln/FormRenderer.vue'
  *
  * 三块内容：工具条（状态/操作）、表单（schema 快照渲染）、原始文件与解析面板。
  *
- * 提交后整页只读 —— 这是 ELN 的硬约束（提交即冻结），前端只做即时反馈，
- * 真正的拦截在服务端（Submit 后 PATCH 会 409）。
+ * 提交后默认只读，点「修改」可解锁：保存时服务端会先落一份改前快照，
+ * 修订号 +1，历史版本在「修订历史」里可查。作废仍是不可逆动作。
  */
 const auth = useAuthStore()
 
@@ -26,8 +26,20 @@ const error = ref('')
 
 const files = computed(() => record.value?.files ?? [])
 const isDraft = computed(() => record.value?.status === 'Draft')
+const isSubmitted = computed(() => record.value?.status === 'Submitted')
 const isVoided = computed(() => record.value?.status === 'Voided')
-const readOnly = computed(() => !record.value || !isDraft.value)
+
+/** 已提交记录点「修改」后解锁；切换记录或保存成功后回到锁定态 */
+const unlocked = ref(false)
+const revision = computed(() => record.value?.revision ?? 0)
+
+const readOnly = computed(
+  () => !record.value || isVoided.value || (isSubmitted.value && !unlocked.value),
+)
+
+const revisionsOpen = ref(false)
+const revisions = ref([])
+const revisionsLoading = ref(false)
 const schema = computed(() => record.value?.schema ?? { sections: [] })
 
 const fileUploading = ref(false)
@@ -59,6 +71,8 @@ async function load() {
   loading.value = true
   error.value = ''
 
+  unlocked.value = false
+
   try {
     record.value = await elnApi.records.get(id)
     data.value = record.value.data ?? {}
@@ -78,24 +92,39 @@ async function loadRuns() {
   }
 }
 
-function requireDraft() {
-  if (!isDraft.value) {
-    ElMessage.warning('只有草稿可以修改。已提交的记录请走作废重开流程。')
+function requireEditable() {
+  if (isVoided.value) {
+    ElMessage.warning('记录已作废，不能再修改。')
     return false
   }
+
+  if (isSubmitted.value && !unlocked.value) {
+    ElMessage.warning('记录已提交：请先点「修改」解锁。')
+    return false
+  }
+
   return true
 }
 
-async function saveDraft({ silent = false } = {}) {
-  if (!requireDraft()) {
+async function save({ silent = false } = {}) {
+  if (!requireEditable()) {
     return
   }
+
+  const wasSubmitted = isSubmitted.value
 
   saving.value = true
   try {
     record.value = await elnApi.records.saveDraft(record.value.id, data.value)
+    data.value = record.value.data ?? {}
+
+    if (wasSubmitted) {
+      // 保存完回到锁定态：避免用户以为还在编辑，实际上已经生效了
+      unlocked.value = false
+    }
+
     if (!silent) {
-      ElMessage.success('草稿已保存')
+      ElMessage.success(wasSubmitted ? `已保存修订（第 ${record.value.revision} 次）` : '草稿已保存')
     }
   } catch (e) {
     ElMessage.error(e.friendlyMessage || '保存失败')
@@ -104,14 +133,44 @@ async function saveDraft({ silent = false } = {}) {
   }
 }
 
+function unlockForEdit() {
+  unlocked.value = true
+  ElMessage.info('已解锁。保存后会留一版改前快照，可在「修订历史」查看。')
+}
+
+function cancelUnlock() {
+  unlocked.value = false
+  // 丢弃未保存的改动：重新拉一遍服务端数据
+  data.value = record.value.data ?? {}
+}
+
+async function openRevisions() {
+  revisionsOpen.value = true
+  revisionsLoading.value = true
+  try {
+    revisions.value = await elnApi.records.revisions(record.value.id)
+  } catch (e) {
+    ElMessage.error(e.friendlyMessage || '修订历史加载失败')
+    revisions.value = []
+  } finally {
+    revisionsLoading.value = false
+  }
+}
+
+/** 打印走独立路由：打印页不渲染导航与按钮，版式不受 SPA 样式影响 */
+function printRecord() {
+  const url = `${window.location.pathname}#/print-record?id=${record.value.id}`
+  window.open(url, '_blank')
+}
+
 async function submit() {
-  if (!requireDraft()) {
+  if (!requireEditable()) {
     return
   }
 
   try {
     await ElMessageBox.confirm(
-      '提交后数据将冻结，不能修改（如需更正只能作废重开）。确认提交？',
+      '提交后记录成为正式记录。如需更正仍可直接修改，每次修改都会保留改前快照。确认提交？',
       '提交记录',
       { type: 'warning', confirmButtonText: '提交', cancelButtonText: '再改改' },
     )
@@ -123,6 +182,7 @@ async function submit() {
   try {
     // 先把当前编辑内容存上去，再提交：用户点提交时期望的是"提交我现在看到的"
     await elnApi.records.saveDraft(record.value.id, data.value)
+    unlocked.value = false
     record.value = await elnApi.records.submit(record.value.id)
     ElMessage.success('已提交')
   } catch (e) {
@@ -305,21 +365,41 @@ watch(
               </template>
             </p>
             <p v-if="isVoided" class="void-reason">作废原因：{{ record.voidReason }}</p>
+            <p v-else-if="isSubmitted && revision > 0" class="revision-note">
+              已修订 {{ revision }} 次（每次保存都保留了改前快照）
+            </p>
           </div>
 
           <div class="page-head__actions">
             <el-button @click="navigate('/')">返回列表</el-button>
 
+            <el-button @click="printRecord">
+              <el-icon><Printer /></el-icon>&nbsp;打印
+            </el-button>
+
+            <el-button v-if="isSubmitted" @click="openRevisions">修订历史</el-button>
+
             <template v-if="isDraft">
-              <el-button :loading="saving" @click="saveDraft()">保存草稿</el-button>
+              <el-button :loading="saving" @click="save()">保存草稿</el-button>
               <el-button type="warning" plain @click="openExtractPanel">
                 <el-icon><MagicStick /></el-icon>&nbsp;从 PDF 提取
               </el-button>
               <el-button type="primary" :loading="submitting" @click="submit">提交</el-button>
             </template>
 
+            <template v-else-if="isSubmitted">
+              <template v-if="unlocked">
+                <el-button :loading="saving" type="primary" @click="save()">保存修改</el-button>
+                <el-button @click="cancelUnlock">取消</el-button>
+              </template>
+
+              <el-button v-else @click="unlockForEdit">
+                <el-icon><EditPen /></el-icon>&nbsp;修改
+              </el-button>
+            </template>
+
             <el-button
-              v-else-if="!isVoided"
+              v-if="!isDraft && !isVoided"
               type="danger"
               plain
               :disabled="!auth.canAnyManage"
@@ -344,7 +424,7 @@ watch(
               <div class="ot-panel__head">
                 <h3 class="ot-panel__title">原始文件</h3>
                 <el-upload
-                  v-if="isDraft"
+                  v-if="!isVoided"
                   :show-file-list="false"
                   :http-request="onFilePicked"
                   accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff"
@@ -498,6 +578,20 @@ watch(
             </template>
           </div>
         </el-dialog>
+
+        <el-dialog v-model="revisionsOpen" title="修订历史" width="580px">
+          <p class="rev-hint">
+            每次在「已提交」状态下保存，都会把改之前的内容整份留存一版。
+          </p>
+          <el-table v-loading="revisionsLoading" :data="revisions" size="small" empty-text="还没有修订记录">
+            <el-table-column prop="revision" label="版本" width="76" />
+            <el-table-column label="时间" width="170">
+              <template #default="{ row }">{{ formatTime(row.changedAt) }}</template>
+            </el-table-column>
+            <el-table-column prop="changedBy" label="修改人" width="110" />
+            <el-table-column prop="reason" label="说明" />
+          </el-table>
+        </el-dialog>
       </template>
     </div>
   </div>
@@ -527,6 +621,18 @@ watch(
 .record-meta .sep {
   margin: 0 6px;
   color: var(--ot-text-faint);
+}
+
+.revision-note {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--el-color-warning);
+}
+
+.rev-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: var(--ot-text-muted);
 }
 
 .void-reason {

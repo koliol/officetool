@@ -1,0 +1,583 @@
+<script setup>
+/**
+ * 表格控件（可编辑 + 只读/打印两用）。
+ *
+ * 为什么不用 el-table：检验记录里的表格不只是"行列网格"——
+ *   · 表头可能是两级的（「修约前 / 修约后」各自跨 3 列）；
+ *   · 行可能是**固定标签**（进针数 1/2/3、平均值、RSD），不允许用户增删；
+ *   · 底部还要挂自动计算行（平均值 / RSD），它不落库、只展示。
+ * 这些都需要 rowspan/colspan 与"派生行"的直接控制，el-table 的列模型表达不了，
+ * 硬套只会得到一堆特例。原生 table 反而更短、更可控，也天然适合打印。
+ */
+import { computed, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+
+const props = defineProps({
+  field: { type: Object, required: true },
+  modelValue: { type: Array, default: () => [] },
+  disabled: { type: Boolean, default: false },
+  /** 打印/只读形态：不渲染输入控件，按纯文本输出 */
+  print: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['update:modelValue'])
+
+const columns = computed(() => props.field.columns ?? [])
+
+/** 固定行标签（空数组 = 自由行表格，允许增删行） */
+const rowLabels = computed(() => {
+  const labels = props.field.rowLabels ?? props.field.rows
+  return Array.isArray(labels) ? labels : []
+})
+
+const fixed = computed(() => rowLabels.value.length > 0)
+
+function blankRow() {
+  const row = {}
+  for (const column of columns.value) {
+    row[column.key] = column.type === 'checkbox' ? false : ''
+  }
+  return row
+}
+
+/** 展示用行：固定行按标签数量对齐（缺的补空、多的截掉） */
+const rows = computed(() => {
+  const source = Array.isArray(props.modelValue) ? props.modelValue : []
+
+  if (!fixed.value) {
+    return source
+  }
+
+  return rowLabels.value.map((_, index) => ({ ...blankRow(), ...(source[index] ?? {}) }))
+})
+
+function commit(next) {
+  emit('update:modelValue', next)
+}
+
+function setCell(rowIndex, columnKey, value) {
+  const next = rows.value.map((row) => ({ ...row }))
+  if (!next[rowIndex]) next[rowIndex] = blankRow()
+  next[rowIndex][columnKey] = value
+  commit(next)
+}
+
+function addRow() {
+  commit([...rows.value.map((row) => ({ ...row })), blankRow()])
+}
+
+function removeRow(rowIndex) {
+  const next = rows.value.map((row) => ({ ...row }))
+  next.splice(rowIndex, 1)
+  commit(next)
+}
+
+// ── 表头：有 group 时生成两级 ──────────────────────────────────────────
+
+const headerRows = computed(() => {
+  const cols = columns.value
+  const grouped = cols.some((column) => String(column.group ?? '').trim())
+
+  if (!grouped) {
+    return {
+      two: false,
+      first: cols.map((column) => ({ label: column.label, colspan: 1, rowspan: 1, column })),
+      second: [],
+    }
+  }
+
+  const first = []
+  const second = []
+  let index = 0
+
+  while (index < cols.length) {
+    const group = String(cols[index].group ?? '').trim()
+
+    if (!group) {
+      // 无分组列占满两行，视觉上与两侧的父表头对齐
+      first.push({ label: cols[index].label, colspan: 1, rowspan: 2, column: cols[index] })
+      index++
+      continue
+    }
+
+    let end = index
+    while (end < cols.length && String(cols[end].group ?? '').trim() === group) end++
+
+    first.push({ label: group, colspan: end - index, rowspan: 1, column: null })
+
+    for (let i = index; i < end; i++) second.push(cols[i])
+
+    index = end
+  }
+
+  return { two: true, first, second }
+})
+
+// ── 计算行（平均值 / RSD / 合计 / 最小 / 最大）────────────────────────
+
+function numericColumnKeys() {
+  return columns.value.filter((column) => column.type === 'number').map((column) => column.key)
+}
+
+function numbersOf(columnKey) {
+  return rows.value
+    .map((row) => Number(row[columnKey]))
+    .filter((value) => Number.isFinite(value))
+}
+
+function computeValue(op, columnKey) {
+  const values = numbersOf(columnKey)
+
+  if (values.length === 0) return ''
+
+  const sum = values.reduce((a, b) => a + b, 0)
+  const mean = sum / values.length
+
+  switch (op) {
+    case 'sum':
+      return sum
+    case 'min':
+      return Math.min(...values)
+    case 'max':
+      return Math.max(...values)
+    case 'avg':
+      return mean
+    case 'rsd': {
+      if (values.length < 2 || mean === 0) return ''
+      const variance = values.reduce((acc, value) => acc + (value - mean) ** 2, 0) / (values.length - 1)
+      return (Math.sqrt(variance) / Math.abs(mean)) * 100
+    }
+    default:
+      return ''
+  }
+}
+
+const computedRows = computed(() => {
+  const list = props.field.computedRows ?? props.field.computed
+  return Array.isArray(list) ? list : []
+})
+
+function computedCellFor(computedRow, column) {
+  // columns 为空 = 对全部数值列计算
+  const scope = Array.isArray(computedRow.columns) && computedRow.columns.length
+    ? computedRow.columns
+    : numericColumnKeys()
+
+  if (!scope.includes(column.key)) return ''
+
+  return computeValue(computedRow.op, column.key)
+}
+
+function formatNumber(value) {
+  if (value === '' || value === null || value === undefined) return ''
+  if (typeof value !== 'number' || !Number.isFinite(value)) return String(value)
+
+  const abs = Math.abs(value)
+
+  if (abs >= 1000) return value.toFixed(0)
+  if (abs >= 100) return value.toFixed(1)
+  if (abs >= 1) return value.toFixed(2)
+
+  return value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
+}
+
+function display(row, column) {
+  const value = row?.[column.key]
+
+  if (column.type === 'checkbox') return value ? '☑' : '☐'
+  if (column.type === 'number') return formatNumber(value === '' ? '' : Number(value))
+  return value === undefined || value === null ? '' : String(value)
+}
+
+// ── Excel 粘贴 ────────────────────────────────────────────────────────
+
+const pasting = ref(false)
+
+/** Excel 复制出来是 TSV；含制表/换行的单元格会被双引号包起来，需按状态机解析。 */
+function parseTsv(text) {
+  const result = []
+  let row = []
+  let cell = ''
+  let quoted = false
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]
+
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          cell += '"'
+          i++
+        } else {
+          quoted = false
+        }
+      } else {
+        cell += ch
+      }
+
+      continue
+    }
+
+    if (ch === '"') {
+      quoted = true
+    } else if (ch === '\t') {
+      row.push(cell)
+      cell = ''
+    } else if (ch === '\n') {
+      row.push(cell)
+      result.push(row)
+      row = []
+      cell = ''
+    } else if (ch !== '\r') {
+      cell += ch
+    }
+  }
+
+  if (cell !== '' || row.length) {
+    row.push(cell)
+    result.push(row)
+  }
+
+  return result.filter((cells) => cells.length > 0)
+}
+
+function coerce(column, raw) {
+  const text = String(raw ?? '').trim()
+
+  if (column.type === 'checkbox') {
+    return /^(是|true|1|√|✓|y|yes)$/i.test(text)
+  }
+
+  if (column.type === 'number') {
+    if (text === '') return ''
+    const number = Number(text.replace(/,/g, ''))
+    return Number.isFinite(number) ? number : text
+  }
+
+  return String(raw ?? '')
+}
+
+function applyGrid(grid, startRow, startColumn) {
+  if (!grid.length) return
+
+  const target = rows.value.map((row) => ({ ...row }))
+  const lastNeeded = startRow + grid.length
+
+  if (!fixed.value && target.length < lastNeeded) {
+    while (target.length < lastNeeded) target.push(blankRow())
+  }
+
+  let clipped = 0
+
+  grid.forEach((cells, rowOffset) => {
+    const rowIndex = startRow + rowOffset
+
+    if (rowIndex >= target.length) {
+      clipped++
+      return
+    }
+
+    cells.forEach((raw, columnOffset) => {
+      const column = columns.value[startColumn + columnOffset]
+      if (!column) return
+
+      target[rowIndex] = { ...target[rowIndex], [column.key]: coerce(column, raw) }
+    })
+  })
+
+  commit(target)
+
+  if (clipped > 0) {
+    ElMessage.warning(`该表格行数固定为 ${target.length} 行，多出的 ${clipped} 行已忽略`)
+  }
+}
+
+function onPaste(event, rowIndex, columnIndex) {
+  if (props.disabled) return
+
+  const text = event.clipboardData?.getData('text/plain') ?? ''
+
+  if (!text) return
+
+  // 单个值不拦：让浏览器按普通输入处理，避免破坏"粘贴一段文字到单元格"的直觉
+  if (!/[\t\n]/.test(text)) return
+
+  event.preventDefault()
+  applyGrid(parseTsv(text), rowIndex, columnIndex)
+}
+
+async function pasteFromClipboard() {
+  if (props.disabled) return
+
+  pasting.value = true
+
+  try {
+    const text = await navigator.clipboard.readText()
+    applyGrid(parseTsv(text), 0, 0)
+    ElMessage.success('已从剪贴板填入')
+  } catch {
+    ElMessage.warning('浏览器不允许读取剪贴板：请点第一个单元格后直接 Ctrl+V')
+  } finally {
+    pasting.value = false
+  }
+}
+
+defineExpose({ applyGrid, parseTsv })
+</script>
+
+<template>
+  <div class="ft-wrap">
+    <div v-if="!print" class="ft-toolbar">
+      <span class="ft-hint">
+        支持从 Excel 复制后，点第一个格子 <kbd>Ctrl</kbd>+<kbd>V</kbd> 直接粘贴
+      </span>
+
+      <span class="ft-actions">
+        <el-button v-if="!disabled" size="small" plain :loading="pasting" @click="pasteFromClipboard">
+          从 Excel 粘贴
+        </el-button>
+        <el-button v-if="!disabled && !fixed" size="small" type="primary" plain @click="addRow">
+          + 加一行
+        </el-button>
+      </span>
+    </div>
+
+    <table class="ft" :class="{ 'is-print': print }">
+      <thead>
+        <tr>
+          <th v-if="rowLabels.length" class="ft-rowlabel" :rowspan="headerRows.two ? 2 : 1">项目</th>
+          <th
+            v-for="(head, index) in headerRows.first"
+            :key="`h1-${index}`"
+            :colspan="head.colspan"
+            :rowspan="head.rowspan"
+            :class="{ 'is-group': head.colspan > 1 }"
+          >
+            {{ head.label }}
+            <span v-if="head.column && head.column.unit" class="ft-unit">({{ head.column.unit }})</span>
+          </th>
+        </tr>
+        <tr v-if="headerRows.two">
+          <th v-for="column in headerRows.second" :key="`h2-${column.key}`">
+            {{ column.label }}
+            <span v-if="column.unit" class="ft-unit">({{ column.unit }})</span>
+          </th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr v-for="(row, rowIndex) in rows" :key="`r-${rowIndex}`">
+          <th v-if="rowLabels.length" class="ft-rowlabel">
+            {{ rowLabels[rowIndex] ?? '' }}
+          </th>
+
+          <td
+            v-for="(column, columnIndex) in columns"
+            :key="column.key"
+            :class="{ 'is-number': column.type === 'number' }"
+            @paste="onPaste($event, rowIndex, columnIndex)"
+          >
+            <template v-if="print">
+              <span class="ft-value">{{ display(row, column) }}</span>
+            </template>
+
+            <template v-else>
+              <el-input-number
+                v-if="column.type === 'number'"
+                :model-value="row[column.key] === '' || row[column.key] === undefined ? undefined : Number(row[column.key])"
+                :disabled="disabled"
+                :precision="column.precision || undefined"
+                :controls="false"
+                class="ft-input"
+                @update:model-value="(v) => setCell(rowIndex, column.key, v === undefined ? '' : v)"
+              />
+
+              <el-select
+                v-else-if="column.type === 'select'"
+                :model-value="String(row[column.key] ?? '')"
+                :disabled="disabled"
+                clearable
+                placeholder="—"
+                class="ft-input"
+                @update:model-value="(v) => setCell(rowIndex, column.key, v ?? '')"
+              >
+                <el-option v-for="option in column.options" :key="option" :label="option" :value="option" />
+              </el-select>
+
+              <el-checkbox
+                v-else-if="column.type === 'checkbox'"
+                :model-value="Boolean(row[column.key])"
+                :disabled="disabled"
+                @update:model-value="(v) => setCell(rowIndex, column.key, v)"
+              />
+
+              <el-input
+                v-else
+                :model-value="String(row[column.key] ?? '')"
+                type="textarea"
+                :autosize="{ minRows: 1, maxRows: 4 }"
+                resize="none"
+                :disabled="disabled"
+                class="ft-input is-multiline"
+                @update:model-value="(v) => setCell(rowIndex, column.key, v)"
+              />
+            </template>
+          </td>
+
+          <td v-if="!print && !disabled && !fixed" class="ft-op">
+            <el-button link type="danger" size="small" @click="removeRow(rowIndex)">删除</el-button>
+          </td>
+        </tr>
+
+        <tr v-for="(computedRow, index) in computedRows" :key="`c-${index}`" class="is-computed">
+          <th v-if="rowLabels.length" class="ft-rowlabel">{{ computedRow.label }}</th>
+          <td
+            v-for="column in columns"
+            :key="column.key"
+            :class="{ 'is-number': column.type === 'number' }"
+          >
+            {{ formatNumber(computedCellFor(computedRow, column)) }}
+          </td>
+          <td v-if="!print && !disabled && !fixed" class="ft-op"></td>
+        </tr>
+
+        <tr v-if="rows.length === 0">
+          <td :colspan="columns.length + (rowLabels.length ? 1 : 0) + 1" class="ft-empty">
+            暂无数据行
+          </td>
+        </tr>
+      </tbody>
+    </table>
+
+    <p v-if="field.help && !print" class="ft-note">{{ field.help }}</p>
+  </div>
+</template>
+
+<style scoped>
+.ft-wrap {
+  width: 100%;
+}
+
+.ft-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.ft-hint {
+  font-size: 11.5px;
+  color: var(--ot-text-faint);
+}
+
+.ft-hint kbd {
+  padding: 1px 4px;
+  border: 1px solid var(--ot-border);
+  border-radius: 3px;
+  font-size: 10.5px;
+  background: var(--ot-surface-2);
+}
+
+.ft-actions {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.ft {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12.5px;
+}
+
+.ft th,
+.ft td {
+  border: 1px solid var(--ot-border);
+  padding: 2px 4px;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.ft thead th {
+  background: var(--ot-surface-2);
+  font-weight: 600;
+  color: var(--ot-text);
+  padding: 6px 4px;
+}
+
+.ft thead th.is-group {
+  font-weight: 600;
+}
+
+.ft-rowlabel {
+  width: 130px;
+  background: var(--ot-surface-2);
+  font-weight: 600;
+  color: var(--ot-text-muted);
+  font-size: 12px;
+}
+
+.ft td.is-number {
+  text-align: right;
+}
+
+.ft :deep(.ft-input .el-input__wrapper),
+.ft :deep(.ft-input .el-textarea__inner) {
+  box-shadow: none;
+  background: transparent;
+  padding: 0 2px;
+}
+
+.ft :deep(.ft-input .el-input__inner) {
+  text-align: inherit;
+}
+
+.ft :deep(.is-multiline .el-textarea__inner) {
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.ft tr.is-computed td,
+.ft tr.is-computed th {
+  background: color-mix(in srgb, var(--ot-surface-2) 60%, transparent);
+  color: var(--ot-text-muted);
+  font-weight: 600;
+}
+
+.ft-op {
+  width: 56px;
+  border-left: none;
+}
+
+.ft-empty {
+  color: var(--ot-text-faint);
+  padding: 14px;
+}
+
+.ft-unit {
+  font-size: 11px;
+  color: var(--ot-text-faint);
+  font-weight: 400;
+}
+
+.ft-note {
+  margin: 6px 0 0;
+  font-size: 11.5px;
+  color: var(--ot-text-faint);
+}
+
+.ft.is-print {
+  font-size: 12px;
+}
+
+.ft.is-print th,
+.ft.is-print td {
+  padding: 4px 6px;
+}
+
+.ft-value {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+</style>

@@ -193,6 +193,8 @@ function newField(type = 'text', label = '新字段') {
     content: '',
     minRows: 0,
     maxLength: 0,
+    rowLabels: [],
+    computedRows: [],
   }
 }
 
@@ -402,6 +404,68 @@ function commitColumnOptions(field, column) {
     .filter(Boolean)
 }
 
+// ── 表格：固定行标签与自动计算行 ────────────────────────────────────
+// 行标签同样是"草稿模式"：回车换行、行尾空格都要留住，
+// 失焦/保存时才切分 —— 设计器里逐字符解析会让用户永远打不出第二行。
+
+const rowLabelDrafts = reactive({})
+
+function rowLabelDraftOf(field) {
+  if (!(field.key in rowLabelDrafts)) {
+    rowLabelDrafts[field.key] = (field.rowLabels ?? []).join('\n')
+  }
+
+  return rowLabelDrafts[field.key]
+}
+
+function setRowLabelDraft(field, value) {
+  rowLabelDrafts[field.key] = value
+}
+
+function commitRowLabels(field) {
+  const raw = rowLabelDrafts[field.key]
+  if (raw === undefined) return
+
+  field.rowLabels = String(raw)
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+}
+
+const COMPUTED_PRESETS = [
+  { op: 'avg', label: '平均值' },
+  { op: 'rsd', label: 'RSD(%)' },
+  { op: 'sum', label: '合计' },
+  { op: 'min', label: '最小值' },
+  { op: 'max', label: '最大值' },
+]
+
+function hasComputed(field, op) {
+  return (field.computedRows ?? []).some((row) => row.op === op)
+}
+
+function toggleComputed(field, preset) {
+  field.computedRows = field.computedRows ?? []
+
+  const index = field.computedRows.findIndex((row) => row.op === preset.op)
+
+  if (index >= 0) {
+    field.computedRows.splice(index, 1)
+    return
+  }
+
+  // columns 留空 = 对全部数值列计算，避免作者逐列维护（漏一列打印时看不出来）
+  field.computedRows.push({ label: preset.label, op: preset.op, columns: [] })
+}
+
+function commitAllRowLabels() {
+  for (const section of sections.value) {
+    for (const field of section.fields ?? []) {
+      if (field.type === 'table') commitRowLabels(field)
+    }
+  }
+}
+
 function clientValidate() {
   const errors = []
   const keys = new Set()
@@ -515,6 +579,7 @@ async function save() {
   // 选项草稿框可能还停着未失焦的输入，先落账再校验
   commitOptions()
   commitAllColumnDrafts()
+  commitAllRowLabels()
 
   const errors = clientValidate()
 
@@ -814,8 +879,38 @@ watch(templateId, load)
               </template>
 
               <template v-if="currentField.type === 'table'">
-                <el-form-item label="最小行数">
+                <el-form-item label="固定行（每行一个标签）">
+                  <el-input
+                    :model-value="rowLabelDraftOf(currentField)"
+                    type="textarea"
+                    :rows="6"
+                    placeholder="如：1 / 2 / 3 / 平均值 / RSD(%)"
+                    @update:model-value="(v) => setRowLabelDraft(currentField, v)"
+                    @blur="commitRowLabels(currentField)"
+                  />
+                  <span class="field-hint">
+                    当前 {{ (currentField.rowLabels || []).length }} 行；留空表示自由行表格（填写时可自己加行）
+                  </span>
+                </el-form-item>
+
+                <el-form-item v-if="!(currentField.rowLabels || []).length" label="最小行数">
                   <el-input-number v-model="currentField.minRows" :min="0" :max="50" :controls="false" class="w-full" />
+                </el-form-item>
+
+                <el-form-item label="自动计算行">
+                  <div class="computed-editor">
+                    <el-checkbox
+                      v-for="preset in COMPUTED_PRESETS"
+                      :key="preset.op"
+                      :model-value="hasComputed(currentField, preset.op)"
+                      @update:model-value="() => toggleComputed(currentField, preset)"
+                    >
+                      {{ preset.label }}
+                    </el-checkbox>
+                    <p class="field-hint">
+                      对全部数值列计算，只用于展示与打印，不写入记录数据（数据改了会自动重算）。
+                    </p>
+                  </div>
                 </el-form-item>
 
                 <el-form-item label="表格列">
@@ -832,6 +927,7 @@ watch(templateId, load)
                         >
                           <el-option v-for="t in COLUMN_TYPES" :key="t" :label="t" :value="t" />
                         </el-select>
+                        <el-input v-model="column.group" placeholder="表头分组（可空）" size="small" class="col-group" />
                         <el-button link type="danger" size="small" @click="removeColumn(currentField, ci)">
                           删
                         </el-button>
@@ -1049,6 +1145,22 @@ watch(templateId, load)
 
 .col-type {
   width: 100px;
+}
+
+.col-group {
+  width: 120px;
+}
+
+.computed-editor {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  align-items: center;
+}
+
+.computed-editor .field-hint {
+  flex-basis: 100%;
+  margin-left: 0;
 }
 
 .w-full {

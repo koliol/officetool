@@ -50,7 +50,13 @@ public sealed record CopyFormTemplateRequest(string? Code, string? Name);
 public sealed record CreateFormRecordRequest(int TemplateId, string Project, string Check, string? Title);
 
 /// <summary>保存草稿：整份数据覆盖写（表单总是整体提交，不做字段级 diff）。</summary>
-public sealed record SaveRecordDataRequest(JsonElement Data);
+public sealed record SaveRecordDataRequest(JsonElement Data, string? Reason = null);
+
+public sealed record RecordRevisionDto(
+    int Revision,
+    string? Reason,
+    string? ChangedBy,
+    DateTime ChangedAt);
 
 public sealed record VoidRecordRequest(string Reason);
 
@@ -107,6 +113,7 @@ public sealed record FormRecordDto(
     string? SubmittedBy,
     DateTime? VoidedAt,
     string? VoidReason,
+    int Revision,
     IReadOnlyList<RecordFileDto> Files);
 
 // ── ELN：提取 ────────────────────────────────────────────────────────────

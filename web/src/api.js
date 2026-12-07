@@ -119,9 +119,11 @@ export const elnApi = {
     list: (params) => client.get('/form-records', { params }).then((r) => r.data),
     get: (id) => client.get(`/form-records/${id}`).then((r) => r.data),
     create: (payload) => client.post('/form-records', payload).then((r) => r.data),
-    saveDraft: (id, data) => client.put(`/form-records/${id}/data`, { data }).then((r) => r.data),
+    saveDraft: (id, data, reason) =>
+      client.put(`/form-records/${id}/data`, { data, reason }).then((r) => r.data),
     submit: (id) => client.post(`/form-records/${id}/submit`).then((r) => r.data),
     void: (id, reason) => client.post(`/form-records/${id}/void`, { reason }).then((r) => r.data),
+    revisions: (id) => client.get(`/form-records/${id}/revisions`).then((r) => r.data),
     uploadFile: (id, file, onProgress) => {
       const form = new FormData()
       form.append('file', file)

@@ -45,7 +45,7 @@ public sealed class FormRecordsController(
     /// <summary>保存草稿。整份覆盖写 —— 表单提交天然是整体语义。</summary>
     [HttpPut("{id:int}/data")]
     public Task<FormRecordDto> SaveDraft(int id, [FromBody] SaveRecordDataRequest request, CancellationToken ct) =>
-        _records.SaveDraftAsync(id, request.Data, ct);
+        _records.SaveDraftAsync(id, request.Data, request.Reason, ct);
 
     [HttpPost("{id:int}/submit")]
     public Task<FormRecordDto> Submit(int id, CancellationToken ct) => _records.SubmitAsync(id, ct);
@@ -53,6 +53,11 @@ public sealed class FormRecordsController(
     [HttpPost("{id:int}/void")]
     public Task<FormRecordDto> Void(int id, [FromBody] VoidRecordRequest request, CancellationToken ct) =>
         _records.VoidAsync(id, request.Reason, ct);
+
+    /// <summary>修订历史（提交后每次保存都会留一版改前快照）。</summary>
+    [HttpGet("{id:int}/revisions")]
+    public Task<IReadOnlyList<RecordRevisionDto>> Revisions(int id, CancellationToken ct) =>
+        _records.GetRevisionsAsync(id, ct);
 
     // ── 原始文件 ────────────────────────────────────────────────────
 

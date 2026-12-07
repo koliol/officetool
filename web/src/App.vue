@@ -7,6 +7,7 @@ import { pushNotice } from './ui/notices'
 import LoginView from './views/LoginView.vue'
 import ForbiddenView from './views/ForbiddenView.vue'
 import WorkspaceView from './views/WorkspaceView.vue'
+import RecordPrintView from './views/RecordPrintView.vue'
 import RecordView from './views/RecordView.vue'
 import TemplatesView from './views/TemplatesView.vue'
 import TemplateEditorView from './views/TemplateEditorView.vue'
@@ -209,6 +210,9 @@ watch(
   </div>
 
   <LoginView v-else-if="!auth.authenticated" />
+
+  <!-- 打印页不渲染顶栏与导航：纸面版式不受应用外壳影响 -->
+  <RecordPrintView v-else-if="view === '/print-record'" />
 
   <div v-else class="app-shell">
     <header class="app-header">

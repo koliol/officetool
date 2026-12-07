@@ -40,6 +40,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<RecordFile> RecordFiles => Set<RecordFile>();
 
+    public DbSet<RecordRevision> RecordRevisions => Set<RecordRevision>();
+
     public DbSet<ExtractionRuleDefinition> ExtractionRuleDefinitions => Set<ExtractionRuleDefinition>();
 
     public DbSet<ExtractionRuleScope> ExtractionRuleScopes => Set<ExtractionRuleScope>();
@@ -294,6 +296,23 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(x => x.RecordId);
+        });
+
+        modelBuilder.Entity<RecordRevision>(entity =>
+        {
+            entity.ToTable("RecordRevisions");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.DataJson).IsRequired();
+            entity.Property(x => x.Reason).HasMaxLength(500);
+            entity.Property(x => x.ChangedBy).HasMaxLength(128);
+
+            entity.HasOne(x => x.Record)
+                .WithMany(x => x.Revisions)
+                .HasForeignKey(x => x.RecordId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            // 同一条记录的修订号唯一：并发保存时靠它兜底，不会出现两个"第 2 版"
+            entity.HasIndex(x => new { x.RecordId, x.Revision }).IsUnique();
         });
 
         modelBuilder.Entity<ExtractionRuleDefinition>(entity =>

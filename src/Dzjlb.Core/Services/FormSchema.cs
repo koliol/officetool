@@ -19,6 +19,12 @@ public static partial class FormSchema
 
     public const int MaxTableColumns = 40;
 
+    /// <summary>固定行表格最多多少行（进针数 + 平均值/RSD 这类版式一般在 20 行以内）。</summary>
+    public const int MaxFixedRows = 60;
+
+    /// <summary>计算行支持的口径。前端渲染与打印也按这套实现。</summary>
+    public static readonly string[] ComputedOperations = ["avg", "rsd", "sum", "min", "max"];
+
     /// <summary>字段类型白名单。前端渲染器与这里一一对应。</summary>
     /// <remarks>
     /// mixed = 「混合块」：一段文字 + 若干**内嵌控件**。作者在 content 里用
@@ -236,6 +242,8 @@ public static partial class FormSchema
         var options = ReadStringArray(element, "options");
         var columns = new List<FormColumn>();
         var children = new List<FormField>();
+        var rowLabels = new List<string>();
+        var computedRows = new List<TableComputedRow>();
 
         if (type == "select" && options.Count == 0)
         {
@@ -336,6 +344,24 @@ public static partial class FormSchema
                     errors.Add($"{path}（{label}）至少需要一列。");
                     failed = true;
                 }
+
+                rowLabels = ReadStringArray(element, "rowLabels");
+
+                if (rowLabels.Count > MaxFixedRows)
+                {
+                    errors.Add($"{path} 固定行数超过上限 {MaxFixedRows}。");
+                    failed = true;
+                }
+
+                if (rowLabels.Count > 0 && rowLabels.Any(string.IsNullOrWhiteSpace))
+                {
+                    errors.Add($"{path}.rowLabels 里有空行标签（每行都必须有名称）。");
+                    failed = true;
+                }
+
+                // 两级表头：Group 相同的相邻列会被渲染成一个跨列父表头。
+                // 允许分组不连续（中间插了无分组列），渲染时按连续段合并即可。
+                computedRows = ReadComputedRows(element, path, columnKeys, errors, ref failed);
             }
         }
 
@@ -357,7 +383,79 @@ public static partial class FormSchema
             ReadInt(element, "maxLength"),
             type == "select" && ReadBool(element, "multiple"),
             children,
-            ReadString(element, "content"));
+            ReadString(element, "content"),
+            rowLabels,
+            computedRows);
+    }
+
+    /// <summary>
+    /// 解析表格底部的自动计算行。列引用必须落在已声明的列上：
+    /// 引用一个不存在的列，等于打印时少了半张表，却不会有任何提示。
+    /// </summary>
+    private static List<TableComputedRow> ReadComputedRows(
+        JsonElement element,
+        string path,
+        HashSet<string> columnKeys,
+        List<string> errors,
+        ref bool failed)
+    {
+        var result = new List<TableComputedRow>();
+
+        if (!element.TryGetProperty("computedRows", out var rowsElement) ||
+            rowsElement.ValueKind != JsonValueKind.Array)
+        {
+            return result;
+        }
+
+        var index = 0;
+
+        foreach (var rowElement in rowsElement.EnumerateArray())
+        {
+            var rowPath = $"{path}.computedRows[{index}]";
+            index++;
+
+            if (rowElement.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add($"{rowPath} 必须是对象。");
+                failed = true;
+                continue;
+            }
+
+            var label = ReadString(rowElement, "label");
+
+            if (string.IsNullOrWhiteSpace(label))
+            {
+                errors.Add($"{rowPath}.label 不能为空。");
+                failed = true;
+                continue;
+            }
+
+            var op = ReadString(rowElement, "op").ToLowerInvariant();
+
+            if (!ComputedOperations.Contains(op))
+            {
+                errors.Add($"{rowPath}.op 不支持：{op}（可选 {string.Join(" / ", ComputedOperations)}）");
+                failed = true;
+                continue;
+            }
+
+            var columns = ReadStringArray(rowElement, "columns");
+
+            // columns 为空 = 对全部数值列计算（最常见用法）。强制作者逐列列出
+            // 只会让模板更难维护，而"漏列一列"在打印时是看不出来的。
+            var unknown = columns.Where(c => !columnKeys.Contains(c)).ToList();
+
+            if (unknown.Count > 0)
+            {
+                errors.Add($"{rowPath}.columns 引用了不存在的列：{string.Join(" / ", unknown)}");
+                failed = true;
+                continue;
+            }
+
+            result.Add(new TableComputedRow(label, op, columns));
+        }
+
+        return result;
     }
 
     private static FormColumn? ReadColumn(JsonElement element, string path, List<string> errors)
@@ -398,7 +496,14 @@ public static partial class FormSchema
             return null;
         }
 
-        return new FormColumn(key, label, type, options, ReadString(element, "unit"), ReadInt(element, "precision"));
+        return new FormColumn(
+            key,
+            label,
+            type,
+            options,
+            ReadString(element, "unit"),
+            ReadInt(element, "precision"),
+            ReadString(element, "group"));
     }
 
     private static string ReadString(JsonElement element, string name) =>
@@ -498,7 +603,9 @@ public sealed record FormField(
     int MaxLength,
     bool Multiple = false,
     IReadOnlyList<FormField>? Children = null,
-    string Content = "")
+    string Content = "",
+    IReadOnlyList<string>? RowLabels = null,
+    IReadOnlyList<TableComputedRow>? ComputedRows = null)
 {
     public bool IsTable => Type == "table";
 
@@ -506,6 +613,19 @@ public sealed record FormField(
     public bool IsMixed => Type == "mixed";
 
     public IReadOnlyList<FormField> Fields => Children ?? [];
+
+    /// <summary>
+    /// 固定行表格（如「质控样品进针数 1/2/3、平均值、RSD」）。
+    /// 有值时不再让用户增删行，行数由模板决定 —— 检验记录的行标签本身就是标准格式，
+    /// 允许随手加行会让不同人填出的表格对不上。
+    /// </summary>
+    public bool HasFixedRows => RowLabels is { Count: > 0 };
+
+    /// <summary>行标签（空表示自由行表格）。</summary>
+    public IReadOnlyList<string> Rows => RowLabels ?? [];
+
+    /// <summary>自动计算行（平均值 / RSD），只用于展示与打印，不落库。</summary>
+    public IReadOnlyList<TableComputedRow> Computed => ComputedRows ?? [];
 }
 
 public sealed record FormColumn(
@@ -514,4 +634,15 @@ public sealed record FormColumn(
     string Type,
     IReadOnlyList<string> Options,
     string Unit,
-    int Precision);
+    int Precision,
+    string Group = "");
+
+/// <summary>
+/// 表格底部的自动计算行（如「平均值」「RSD(%)」）。
+/// 只对列出的数值列计算，不写进记录数据 —— 它是数据的派生物，
+/// 存下来会与明细不一致（改了明细忘了重算），打印时现算即可。
+/// </summary>
+public sealed record TableComputedRow(
+    string Label,
+    string Op,
+    IReadOnlyList<string> Columns);

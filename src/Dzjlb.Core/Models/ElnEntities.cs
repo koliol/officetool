@@ -117,6 +117,16 @@ public class FormRecord
 
     public string? VoidReason { get; set; }
 
+    /// <summary>
+    /// 修订号。0 = 首次提交前（草稿），每次在**已提交**状态下保存数据 +1。
+    ///
+    /// 为什么不像传统 ELN 那样"提交即冻结"：检验现场真正会出错的是笔误、
+    /// 单位写反、录错一个数字，而记录的价值恰恰是**完整**而不是"从没改过"。
+    /// 改成"可改但每次改都留一版快照"之后，追溯能力反而比冻结更强：
+    /// 冻结形态下用户会作废重开，旧那条反而成了谁也看不懂的垃圾数据。
+    /// </summary>
+    public int Revision { get; set; }
+
     public FormTemplate? Template { get; set; }
 
     public Project? Project { get; set; }
@@ -124,6 +134,36 @@ public class FormRecord
     public CheckItem? Check { get; set; }
 
     public List<RecordFile> Files { get; set; } = [];
+
+    public List<RecordRevision> Revisions { get; set; } = [];
+}
+
+/// <summary>
+/// 一次「提交后修改」的留痕：改之前的完整快照。
+///
+/// 存快照而不是只记"谁在什么时候改了"：出问题时需要回答的是
+/// "上一版这一格写的是什么"，只有差异日志是答不出来的。
+/// 数据量按记录粒度增长（一条记录几十 KB），实验室量级完全可接受。
+/// </summary>
+public class RecordRevision
+{
+    public int Id { get; set; }
+
+    public int RecordId { get; set; }
+
+    /// <summary>这一版对应的修订号（与 FormRecord.Revision 对齐）。</summary>
+    public int Revision { get; set; }
+
+    /// <summary>修改前的数据快照。</summary>
+    public string DataJson { get; set; } = "{}";
+
+    public string? Reason { get; set; }
+
+    public string? ChangedBy { get; set; }
+
+    public DateTime ChangedAt { get; set; }
+
+    public FormRecord? Record { get; set; }
 }
 
 /// <summary>记录关联文件的种类。</summary>

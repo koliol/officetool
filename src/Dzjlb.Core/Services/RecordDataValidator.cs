@@ -83,7 +83,14 @@ public static class RecordDataValidator
 
         var rows = value.GetArrayLength();
 
-        if (requireComplete && field.MinRows > 0 && rows < field.MinRows)
+        if (field.HasFixedRows && requireComplete && rows != field.Rows.Count)
+        {
+            // 固定行表格的行标签就是标准格式（进针数 1/2/3、平均值、RSD…），
+            // 行数对不上说明数据来自旧模板或被手工改过，必须拦下来。
+            errors.Add($"「{field.Label}」应有 {field.Rows.Count} 行，当前 {rows} 行。");
+        }
+
+        if (requireComplete && !field.HasFixedRows && field.MinRows > 0 && rows < field.MinRows)
         {
             errors.Add($"「{field.Label}」至少需要 {field.MinRows} 行，当前 {rows} 行。");
         }

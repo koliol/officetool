@@ -186,6 +186,7 @@ public sealed class FormRecordService(
             record.SubmittedBy,
             record.VoidedAt,
             record.VoidReason,
+            record.Revision,
             [.. files.Select(ToFileDto)]);
     }
 
@@ -253,13 +254,17 @@ public sealed class FormRecordService(
         throw new ConflictException("生成记录号连续冲突，请稍后重试。");
     }
 
-    public async Task<FormRecordDto> SaveDraftAsync(int id, JsonElement data, CancellationToken ct = default)
+    public async Task<FormRecordDto> SaveDraftAsync(
+        int id,
+        JsonElement data,
+        string? reason = null,
+        CancellationToken ct = default)
     {
         var current = await CurrentAccessAsync(ct);
         var record = await LoadRecordAsync(id, ct);
-        var level = RequireLevel(current, record.CheckId, AccessLevel.Write, "编辑记录");
+        RequireLevel(current, record.CheckId, AccessLevel.Write, "编辑记录");
 
-        EnsureEditable(record, level);
+        EnsureNotVoided(record);
 
         var json = NormalizeData(data);
         var schema = FormSchema.Validate(record.TemplateSchemaJson).Schema;
@@ -272,11 +277,42 @@ public sealed class FormRecordService(
             throw new BadRequestException(string.Join("；", errors));
         }
 
+        // 已提交状态下保存 = 一次修订：先把**改之前**的内容整份存起来，再改。
+        // 顺序不能反 —— 写入失败时宁愿没改，也不能改了却没留痕。
+        if (record.Status == RecordStatus.Submitted)
+        {
+            if (string.Equals(record.DataJson, json, StringComparison.Ordinal))
+            {
+                // 内容没变就不该产生一个空修订，否则修订历史里全是噪声
+                return await GetAsync(id, ct);
+            }
+
+            var nextRevision = record.Revision + 1;
+
+            _db.RecordRevisions.Add(new RecordRevision
+            {
+                RecordId = record.Id,
+                Revision = nextRevision,
+                DataJson = record.DataJson,
+                Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
+                ChangedBy = _context.UserName,
+                ChangedAt = DateTime.Now,
+            });
+
+            record.Revision = nextRevision;
+        }
+
         record.DataJson = json;
         record.UpdatedAt = DateTime.Now;
         record.UpdatedBy = _context.UserName;
 
         await _db.SaveChangesAsync(ct);
+
+        await _logs.WriteAsync(
+            record.Status == RecordStatus.Submitted ? "修订记录" : "保存草稿",
+            record.RecordNo,
+            success: true,
+            ct: ct);
 
         return await GetAsync(id, ct);
     }
@@ -285,9 +321,14 @@ public sealed class FormRecordService(
     {
         var current = await CurrentAccessAsync(ct);
         var record = await LoadRecordAsync(id, ct);
-        var level = RequireLevel(current, record.CheckId, AccessLevel.Write, "提交记录");
+        RequireLevel(current, record.CheckId, AccessLevel.Write, "提交记录");
 
-        EnsureEditable(record, level);
+        EnsureNotVoided(record);
+
+        if (record.Status == RecordStatus.Submitted)
+        {
+            throw new ConflictException("记录已提交。如需更正，直接在记录页修改并保存，系统会保留修订快照。");
+        }
 
         var schema = FormSchema.Validate(record.TemplateSchemaJson).Schema;
 
@@ -362,7 +403,7 @@ public sealed class FormRecordService(
         var record = await LoadRecordAsync(id, ct);
         var level = RequireLevel(current, record.CheckId, AccessLevel.Write, "上传记录附件");
 
-        EnsureEditable(record, level);
+        EnsureNotVoided(record);
 
         var safeName = NameValidator.ValidateFileName(Path.GetFileName(fileName));
         var extension = Path.GetExtension(safeName);
@@ -424,7 +465,7 @@ public sealed class FormRecordService(
         var record = await LoadRecordAsync(id, ct);
         var level = RequireLevel(current, record.CheckId, AccessLevel.Write, "删除记录附件");
 
-        EnsureEditable(record, level);
+        EnsureNotVoided(record);
 
         var file = await _db.RecordFiles.FirstOrDefaultAsync(f => f.Id == fileId && f.RecordId == id, ct)
                    ?? throw new NotFoundException($"附件不存在：{fileId}");
@@ -478,22 +519,29 @@ public sealed class FormRecordService(
     /// 只有草稿能改。管理级权限也不能改已提交的记录 ——
     /// 否则"提交"这个动作就没有意义了，要改只能作废重开。
     /// </summary>
-    private static void EnsureEditable(FormRecord record, AccessLevel level)
+    private static void EnsureNotVoided(FormRecord record)
     {
-        if (record.Status == RecordStatus.Draft)
-        {
-            return;
-        }
-
         if (record.Status == RecordStatus.Voided)
         {
             throw new ConflictException("记录已作废，不能再修改。");
         }
+    }
 
-        throw new ConflictException(
-            level >= AccessLevel.Manage
-                ? "记录已提交，数据不可修改。如需更正，请作废后重新创建。"
-                : "记录已提交，不能修改。请联系有管理权限的同事处理。");
+    /// <summary>修订历史（不含当前版本本身）。</summary>
+    public async Task<IReadOnlyList<RecordRevisionDto>> GetRevisionsAsync(int id, CancellationToken ct = default)
+    {
+        var current = await CurrentAccessAsync(ct);
+        var record = await LoadRecordAsync(id, ct);
+
+        RequireLevel(current, record.CheckId, AccessLevel.Read, "查看记录");
+
+        var rows = await _db.RecordRevisions.AsNoTracking()
+            .Where(r => r.RecordId == id)
+            .OrderByDescending(r => r.Revision)
+            .Select(r => new RecordRevisionDto(r.Revision, r.Reason, r.ChangedBy, r.ChangedAt))
+            .ToListAsync(ct);
+
+        return rows;
     }
 
     private static string NormalizeData(JsonElement data)
