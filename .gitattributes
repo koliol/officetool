@@ -1,17 +1,45 @@
-# 行尾规范（实机教训：Windows 上 core.autocrlf=true 时 git archive 也会转换，
-# 镜像里的 shell 脚本带上  直接导致容器起不来）
-*.sh text eol=lf
-*.py text eol=lf
-*.js text eol=lf
-*.css text eol=lf
-*.json text eol=lf
-*.md text eol=lf
-*.ps1 text eol=crlf
-*.bat text eol=crlf
-*.png binary
-*.jpg binary
-*.ico binary
-*.exe binary
-*.db binary
-*.woff binary
-*.woff2 binary
+# 行尾规范
+#
+# 背景（两次实机教训）：
+#   1. Windows 上 core.autocrlf=true 时，git archive 也会转换行尾，镜像里的
+#      entrypoint.sh 带上 CRLF 直接导致容器起不来。
+#   2. 历史提交里有部分文件是以 CRLF 存进对象的，于是任何一次克隆都会出现
+#      「刚检出就 modified」——工作区被规范化成 LF，索引里却是 CRLF。
+#      `* text=auto eol=lf` 是治这个病的根，缺了它就会反复复发。
+#
+# 约定：源码一律 LF；只有 Windows 自身要吃的脚本/工程文件用 CRLF。
+* text=auto eol=lf
+
+# 脚本与源码
+*.sh      text eol=lf
+*.py      text eol=lf
+*.js      text eol=lf
+*.vue     text eol=lf
+*.css     text eol=lf
+*.html    text eol=lf
+*.json    text eol=lf
+*.yml     text eol=lf
+*.yaml    text eol=lf
+*.md      text eol=lf
+*.cs      text eol=lf
+*.csproj  text eol=lf
+*.props   text eol=lf
+*.targets text eol=lf
+*.xml     text eol=lf
+Dockerfile text eol=lf
+
+# Windows 原生：PowerShell / 批处理 / 解决方案（VS 与 sc.exe 按 CRLF 处理更稳妥）
+*.ps1     text eol=crlf
+*.bat     text eol=crlf
+*.cmd     text eol=crlf
+*.sln     text eol=crlf
+
+# 二进制
+*.png     binary
+*.jpg     binary
+*.jpeg    binary
+*.ico     binary
+*.exe     binary
+*.db      binary
+*.woff    binary
+*.woff2   binary
