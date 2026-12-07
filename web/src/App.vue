@@ -213,7 +213,7 @@ watch(
   <div v-else class="app-shell">
     <header class="app-header">
       <div class="brand">
-        <span class="brand-mark">OT</span>
+        <span class="brand-mark">DZ</span>
         <span>DZJLB 检验记录（ELN）</span>
       </div>
 

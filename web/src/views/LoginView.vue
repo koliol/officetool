@@ -84,10 +84,10 @@ async function retryDetect() {
   <div class="login-page">
     <div class="login-card">
       <div class="login-head">
-        <span class="brand-mark login-mark">OT</span>
+        <span class="brand-mark login-mark">DZ</span>
         <div>
           <div class="login-title">DZJLB 检验记录（ELN）</div>
-          <div class="login-sub">模板与文档的统一管理入口</div>
+          <div class="login-sub">在线模板 · 检验记录 · PDF 提取</div>
         </div>
       </div>
 
