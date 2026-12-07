@@ -432,30 +432,47 @@ function commitRowLabels(field) {
     .filter((line) => line.length > 0)
 }
 
-const COMPUTED_PRESETS = [
-  { op: 'avg', label: '平均值' },
-  { op: 'rsd', label: 'RSD(%)' },
-  { op: 'sum', label: '合计' },
-  { op: 'min', label: '最小值' },
-  { op: 'max', label: '最大值' },
+const COMPUTED_OPERATIONS = [
+  { value: 'avg', label: '平均值' },
+  { value: 'rsd', label: 'RSD(%)' },
+  { value: 'sum', label: '合计' },
+  { value: 'min', label: '最小值' },
+  { value: 'max', label: '最大值' },
 ]
 
-function hasComputed(field, op) {
-  return (field.computedRows ?? []).some((row) => row.op === op)
-}
+const ROUNDING_OPTIONS = [
+  { value: 'none', label: '不修约' },
+  { value: 'half-even', label: '四舍六入五成双' },
+  { value: 'up', label: '单向：只进不舍 ↑' },
+  { value: 'down', label: '单向：只舍不进 ↓' },
+]
 
-function toggleComputed(field, preset) {
+/** 一键加常用行：RSD 单向修约 = RSD + 只进不舍 + 2 位小数 */
+const COMPUTED_PRESETS = [
+  { label: '平均值', op: 'avg' },
+  { label: 'RSD(%)', op: 'rsd', decimals: 2 },
+  { label: 'RSD 单向修约(%)', op: 'rsd', decimals: 2, rounding: 'up' },
+  { label: '合计', op: 'sum' },
+  { label: '最小值', op: 'min' },
+  { label: '最大值', op: 'max' },
+]
+
+function addComputed(field, preset) {
   field.computedRows = field.computedRows ?? []
 
-  const index = field.computedRows.findIndex((row) => row.op === preset.op)
-
-  if (index >= 0) {
-    field.computedRows.splice(index, 1)
-    return
-  }
-
   // columns 留空 = 对全部数值列计算，避免作者逐列维护（漏一列打印时看不出来）
-  field.computedRows.push({ label: preset.label, op: preset.op, columns: [] })
+  field.computedRows.push({
+    label: preset.label,
+    op: preset.op,
+    columns: [],
+    rounding: preset.rounding ?? 'none',
+    decimals: preset.decimals ?? -1,
+  })
+}
+
+function removeComputed(field, index) {
+  field.computedRows ??= []
+  field.computedRows.splice(index, 1)
 }
 
 function commitAllRowLabels() {
@@ -899,16 +916,61 @@ watch(templateId, load)
 
                 <el-form-item label="自动计算行">
                   <div class="computed-editor">
-                    <el-checkbox
-                      v-for="preset in COMPUTED_PRESETS"
-                      :key="preset.op"
-                      :model-value="hasComputed(currentField, preset.op)"
-                      @update:model-value="() => toggleComputed(currentField, preset)"
+                    <div class="computed-presets">
+                      <el-button
+                        v-for="preset in COMPUTED_PRESETS"
+                        :key="preset.label"
+                        size="small"
+                        text
+                        type="primary"
+                        @click="addComputed(currentField, preset)"
+                      >
+                        + {{ preset.label }}
+                      </el-button>
+                    </div>
+
+                    <div
+                      v-for="(row, ri) in currentField.computedRows || []"
+                      :key="ri"
+                      class="computed-row"
                     >
-                      {{ preset.label }}
-                    </el-checkbox>
+                      <el-input v-model="row.label" size="small" class="computed-label" placeholder="行名" />
+
+                      <el-select v-model="row.op" size="small" class="computed-op">
+                        <el-option
+                          v-for="op in COMPUTED_OPERATIONS"
+                          :key="op.value"
+                          :label="op.label"
+                          :value="op.value"
+                        />
+                      </el-select>
+
+                      <el-select v-model="row.rounding" size="small" class="computed-rounding">
+                        <el-option
+                          v-for="mode in ROUNDING_OPTIONS"
+                          :key="mode.value"
+                          :label="mode.label"
+                          :value="mode.value"
+                        />
+                      </el-select>
+
+                      <el-input-number
+                        v-model="row.decimals"
+                        size="small"
+                        :min="-1"
+                        :max="6"
+                        :controls="false"
+                        class="computed-decimals"
+                      />
+
+                      <el-button link type="danger" size="small" @click="removeComputed(currentField, ri)">
+                        删
+                      </el-button>
+                    </div>
+
                     <p class="field-hint">
-                      对全部数值列计算，只用于展示与打印，不写入记录数据（数据改了会自动重算）。
+                      对全部数值列计算，只用于展示与打印，不写入记录数据（改了明细会自动重算）。
+                      「小数位」填 -1 表示按原值输出；单向修约只向一个方向取，不做四舍五入。
                     </p>
                   </div>
                 </el-form-item>
@@ -1153,14 +1215,41 @@ watch(templateId, load)
 
 .computed-editor {
   display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.computed-presets {
+  display: flex;
   flex-wrap: wrap;
-  gap: 4px 14px;
+  gap: 2px;
+}
+
+.computed-row {
+  display: flex;
   align-items: center;
+  gap: 6px;
+}
+
+.computed-label {
+  width: 150px;
+}
+
+.computed-op {
+  width: 110px;
+}
+
+.computed-rounding {
+  width: 165px;
+}
+
+.computed-decimals {
+  width: 76px;
 }
 
 .computed-editor .field-hint {
-  flex-basis: 100%;
-  margin-left: 0;
+  margin: 0;
 }
 
 .w-full {

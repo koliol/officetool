@@ -25,6 +25,16 @@ public static partial class FormSchema
     /// <summary>计算行支持的口径。前端渲染与打印也按这套实现。</summary>
     public static readonly string[] ComputedOperations = ["avg", "rsd", "sum", "min", "max"];
 
+    /// <summary>
+    /// 计算结果的修约口径。
+    ///
+    /// up / down 是「单向修约」：只往一个方向取，不四舍五入。
+    /// 检验记录里常见的是 RSD 只进不舍 —— 宁可把波动报大一点，
+    /// 也不能因为修约把超限的结果"抹"回限内。
+    /// half-even 是中国药典的修约规则（四舍六入五成双），留作默认之外的严格口径。
+    /// </summary>
+    public static readonly string[] RoundingModes = ["none", "half-even", "up", "down"];
+
     /// <summary>字段类型白名单。前端渲染器与这里一一对应。</summary>
     /// <remarks>
     /// mixed = 「混合块」：一段文字 + 若干**内嵌控件**。作者在 content 里用
@@ -452,7 +462,31 @@ public static partial class FormSchema
                 continue;
             }
 
-            result.Add(new TableComputedRow(label, op, columns));
+            var rounding = ReadString(rowElement, "rounding").ToLowerInvariant();
+
+            if (rounding.Length == 0)
+            {
+                rounding = "none";
+            }
+
+            if (!RoundingModes.Contains(rounding))
+            {
+                errors.Add(
+                    $"{rowPath}.rounding 不支持：{rounding}（可选 {string.Join(" / ", RoundingModes)}）");
+                failed = true;
+                continue;
+            }
+
+            var decimals = ReadInt(rowElement, "decimals", -1);
+
+            if (decimals < -1 || decimals > 6)
+            {
+                errors.Add($"{rowPath}.decimals 必须是 -1（自动）或 0~6。");
+                failed = true;
+                continue;
+            }
+
+            result.Add(new TableComputedRow(label, op, columns, rounding, decimals));
         }
 
         return result;
@@ -638,11 +672,18 @@ public sealed record FormColumn(
     string Group = "");
 
 /// <summary>
-/// 表格底部的自动计算行（如「平均值」「RSD(%)」）。
+/// 表格底部的自动计算行（如「平均值」「RSD(%)」「RSD 单向修约(%)」）。
 /// 只对列出的数值列计算，不写进记录数据 —— 它是数据的派生物，
 /// 存下来会与明细不一致（改了明细忘了重算），打印时现算即可。
 /// </summary>
+/// <param name="Rounding">
+/// 修约口径：none（不修约）/ half-even（四舍六入五成双）/ up（只进不舍）/ down（只舍不进）。
+/// 单向修约的意义：宁可把波动报大一点，也不能因修约把超限结果抹回限内。
+/// </param>
+/// <param name="Decimals">保留小数位；-1 表示按列精度或原值输出。</param>
 public sealed record TableComputedRow(
     string Label,
     string Op,
-    IReadOnlyList<string> Columns);
+    IReadOnlyList<string> Columns,
+    string Rounding = "none",
+    int Decimals = -1);

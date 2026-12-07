@@ -169,7 +169,59 @@ function computedCellFor(computedRow, column) {
 
   if (!scope.includes(column.key)) return ''
 
-  return computeValue(computedRow.op, column.key)
+  const raw = computeValue(computedRow.op, column.key)
+
+  if (raw === '' || !Number.isFinite(raw)) return ''
+
+  const decimals = Number.isInteger(computedRow.decimals) ? computedRow.decimals : -1
+  const rounded = roundValue(raw, computedRow.rounding, decimals)
+
+  // 指定了小数位就固定输出（0.30 不能显示成 0.3：记录里位数本身有意义）
+  if (decimals >= 0) return Number(rounded).toFixed(decimals)
+
+  return formatNumber(rounded)
+}
+
+/**
+ * 计算结果的修约。
+ *
+ * up / down 是「单向修约」：向一个方向取整，不做四舍五入 ——
+ * RSD 只进不舍，是为了不因修约把超限结果"抹"回限内。
+ * half-even = 四舍六入五成双（中国药典的修约规则）。
+ * 用绝对值的整数/小数部分判断，避免浮点误差把 0.5 判成 0.4999999。
+ */
+function roundValue(value, mode, decimals) {
+  if (!Number.isFinite(value)) return value
+  if (!mode || mode === 'none') return value
+
+  const places = Number.isInteger(decimals) && decimals >= 0 ? decimals : -1
+  if (places < 0) return value
+
+  const scale = 10 ** places
+  const sign = value < 0 ? -1 : 1
+  const scaled = Math.abs(value) * scale
+  const epsilon = 1e-9
+
+  if (mode === 'up') {
+    return (sign * Math.ceil(scaled - epsilon)) / scale
+  }
+
+  if (mode === 'down') {
+    return (sign * Math.floor(scaled + epsilon)) / scale
+  }
+
+  // half-even
+  const floor = Math.floor(scaled)
+  const diff = scaled - floor
+  let rounded
+
+  if (Math.abs(diff - 0.5) < epsilon) {
+    rounded = floor % 2 === 0 ? floor : floor + 1
+  } else {
+    rounded = Math.round(scaled)
+  }
+
+  return (sign * rounded) / scale
 }
 
 function formatNumber(value) {
@@ -440,7 +492,7 @@ defineExpose({ applyGrid, parseTsv })
             :key="column.key"
             :class="{ 'is-number': column.type === 'number' }"
           >
-            {{ formatNumber(computedCellFor(computedRow, column)) }}
+            {{ computedCellFor(computedRow, column) }}
           </td>
           <td v-if="!print && !disabled && !fixed" class="ft-op"></td>
         </tr>
