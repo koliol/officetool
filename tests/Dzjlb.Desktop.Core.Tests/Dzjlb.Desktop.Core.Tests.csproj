@@ -4,7 +4,8 @@
     平台无关逻辑的单元测试。目标是 net8.0（不带 windows 后缀），
     所以可以直接在 Linux 宿主机上 `dotnet test` 运行。
 
-    注意：本项目刻意不加入 Dzjlb.sln，以免影响既有的解决方案构建。
+    本项目已纳入 Dzjlb.sln：纳入前这 76 项测试从未被执行过（dotnet test 只跑
+    解决方案内的项目）。
   -->
   <PropertyGroup>
     <TargetFramework>net8.0</TargetFramework>

@@ -9,7 +9,9 @@
       * RuntimeIdentifier=win-x64 让 self-contained 发布可以产出 Windows PE。
     真正做发布请用 scripts/build-plugin.sh，它会产出两个单文件 exe。
 
-    注意：本项目刻意不加入 Dzjlb.sln，以免影响既有的解决方案构建。
+    本项目已纳入 Dzjlb.sln：纳入前它从不参与 dotnet build，编译错误只能等
+    scripts/build-plugin.sh 打到才暴露。SelfContained + RuntimeIdentifier 会让
+    解决方案构建多花约十几秒并多占一份 win-x64 运行时包，这是刻意接受的代价。
   -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
