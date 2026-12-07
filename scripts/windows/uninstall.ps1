@@ -1,21 +1,21 @@
 ﻿# =====================================================================
-# OfficeTool Windows 卸载
+# Dzjlb Windows 卸载
 #
 # 停止并删除 Windows 服务、删除防火墙规则、删除程序目录。
 # **数据目录默认保留**（共享盘、数据库、日志）——卸载程序不等于销毁记录；
 # 确认不要数据时加 -RemoveData。
 # =====================================================================
 param(
-    [string]$InstallDir  = "C:\OfficeTool",
-    [string]$DataDir     = "C:\OfficeToolData",
+    [string]$InstallDir  = "C:\Dzjlb",
+    [string]$DataDir     = "C:\DzjlbData",
     [int]   $Port        = 8080,
-    [string]$ServiceName = "OfficeTool",
+    [string]$ServiceName = "Dzjlb",
     [switch]$RemoveData
 )
 
 $ErrorActionPreference = "Continue"
 
-Write-Host "== OfficeTool 卸载 ==" -ForegroundColor Cyan
+Write-Host "== Dzjlb 卸载 ==" -ForegroundColor Cyan
 
 $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if ($svc) {
@@ -27,7 +27,7 @@ if ($svc) {
     Write-Host "服务 $ServiceName 不存在，跳过。"
 }
 
-$ruleName = "OfficeTool-$Port"
+$ruleName = "Dzjlb-$Port"
 Write-Host "删除防火墙规则 $ruleName ..."
 & netsh advfirewall firewall delete rule name=$ruleName | Out-Null
 

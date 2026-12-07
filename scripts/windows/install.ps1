@@ -1,13 +1,13 @@
 ﻿# =====================================================================
-# OfficeTool Windows 原生部署 —— 一键安装
+# Dzjlb Windows 原生部署 —— 一键安装
 #
 # 用法（管理员 PowerShell）：
 #   .\install.ps1 -ClientRoot "\\NAS\OfficeDocs"
 #
 # 默认布局：
-#   程序     C:\OfficeTool\app        （dotnet publish 产物）
-#   数据     C:\OfficeToolData        （共享盘 / 数据库 / 日志 / 密钥环）
-#   服务名   OfficeTool               （Windows 服务，开机自启，端口 8080）
+#   程序     C:\Dzjlb\app        （dotnet publish 产物）
+#   数据     C:\DzjlbData        （共享盘 / 数据库 / 日志 / 密钥环）
+#   服务名   Dzjlb               （Windows 服务，开机自启，端口 8080）
 #
 # 行为：
 #   1. 构建前端（若 web/node_modules 存在）并发布后端
@@ -18,10 +18,10 @@
 # 已安装过请用 upgrade.ps1；卸载用 uninstall.ps1。
 # =====================================================================
 param(
-    [string]$InstallDir = "C:\OfficeTool",
-    [string]$DataDir    = "C:\OfficeToolData",
+    [string]$InstallDir = "C:\Dzjlb",
+    [string]$DataDir    = "C:\DzjlbData",
     [int]   $Port       = 8080,
-    [string]$ServiceName = "OfficeTool",
+    [string]$ServiceName = "Dzjlb",
 
     # 客户端视角的共享盘根。留空则客户端路径与服务端路径一致（单机部署）。
     [string]$ClientRoot = "",
@@ -41,7 +41,7 @@ $ErrorActionPreference = "Stop"
 # 仓库根 = 它的上两级。
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 
-Write-Host "== OfficeTool Windows 安装 ==" -ForegroundColor Cyan
+Write-Host "== Dzjlb Windows 安装 ==" -ForegroundColor Cyan
 Write-Host "程序目录：$InstallDir"
 Write-Host "数据目录：$DataDir"
 Write-Host "服务端口：$Port"
@@ -82,7 +82,7 @@ if (-not $SkipWebBuild -and (Test-Path (Join-Path $webDir "node_modules"))) {
 Write-Host "`n== 1.2 发布后端 ==" -ForegroundColor Cyan
 $appDir = Join-Path $InstallDir "app"
 $publishArgs = @(
-    "publish", (Join-Path $repo "src/OfficeTool.Api/OfficeTool.Api.csproj"),
+    "publish", (Join-Path $repo "src/Dzjlb.Api/Dzjlb.Api.csproj"),
     "-c", "Release",
     "-o", $appDir
 )
@@ -120,7 +120,7 @@ $config = @"
 {
   "_comment": "由 install.ps1 生成（Windows 原生部署）。重新安装/升级时会被覆盖，手工改动请放 appsettings.Overrides.json。",
   "ConnectionStrings": {
-    "Default": "Data Source=$(JsonPath (Join-Path $DataDir 'state\officetool.db'))"
+    "Default": "Data Source=$(JsonPath (Join-Path $DataDir 'state\dzjlb.db'))"
   },
   "Storage": {
     "Mode": "Local",
@@ -144,7 +144,7 @@ $config = @"
       { "Name": "Console" },
       {
         "Name": "File",
-        "Args": { "path": "$(JsonPath (Join-Path $DataDir 'logs\officetool-.log'))", "rollingInterval": "Day", "retainedFileCountLimit": 31 }
+        "Args": { "path": "$(JsonPath (Join-Path $DataDir 'logs\dzjlb-.log'))", "rollingInterval": "Day", "retainedFileCountLimit": 31 }
       }
     ]
   },
@@ -174,7 +174,7 @@ Write-Host "注意：ASPNETCORE_ENVIRONMENT 必须为 Production 才会加载它
 if (-not $WhatIf) {
     Write-Host "`n== 4. 注册 Windows 服务 ==" -ForegroundColor Cyan
 
-    $exe = Join-Path $appDir "OfficeTool.Api.exe"
+    $exe = Join-Path $appDir "Dzjlb.Api.exe"
 
     $existing = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
     if ($existing) {
@@ -189,10 +189,10 @@ if (-not $WhatIf) {
     # 直接 1639 invalid start。New-Service 没有这层问题。
     New-Service -Name $ServiceName `
         -BinaryPathName "`"$exe`" --urls http://0.0.0.0:$Port" `
-        -DisplayName "OfficeTool 检验记录（ELN）" `
+        -DisplayName "Dzjlb 检验记录（ELN）" `
         -StartupType Automatic -ErrorAction Stop | Out-Null
 
-    Set-Service -Name $ServiceName -Description "Office 检验记录与文档管理（ELN）。数据目录：$DataDir"
+    Set-Service -Name $ServiceName -Description "DZJLB 检验记录（ELN）。数据目录：$DataDir"
 
     # 框架依赖发布要求服务进程自己能解析 .NET 运行时。dotnet 装在用户目录时
     # （如 C:\Users\<u>\.dotnet），LocalSystem 服务的 PATH / DOTNET_ROOT 都没有它，
@@ -219,7 +219,7 @@ if (-not $WhatIf) {
 
     # ── 5. 防火墙 ────────────────────────────────────────────────────
     Write-Host "`n== 5. 防火墙 ==" -ForegroundColor Cyan
-    $ruleName = "OfficeTool-$Port"
+    $ruleName = "Dzjlb-$Port"
     & netsh advfirewall firewall delete rule name=$ruleName | Out-Null
     & netsh advfirewall firewall add rule name=$ruleName dir=in action=allow protocol=TCP localport=$port | Out-Null
 
@@ -235,7 +235,7 @@ if (-not $WhatIf) {
             Where-Object { $_.Id -in 7000, 7009, 7034 -and $_.Message -match $ServiceName } |
             ForEach-Object { Write-Warning "  [SCM $($_.Id)] $(($_.Message -split "`n")[0])" }
         Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-2) } -ErrorAction SilentlyContinue |
-            Where-Object { $_.Message -match 'OfficeTool|\.NET application|hostfxr' } |
+            Where-Object { $_.Message -match 'Dzjlb|\.NET application|hostfxr' } |
             Select-Object -First 3 |
             ForEach-Object { Write-Warning "  [App] $(($_.Message -split "`n")[0..2] -join ' ')" }
         throw
@@ -258,7 +258,7 @@ if (-not $WhatIf) {
     Write-Host "== 安装完成 ==" -ForegroundColor Green
     Write-Host "访问 http://127.0.0.1:$Port"
     Write-Host "首次启动会创建本地管理员，初始密码在日志里（只出现一次）："
-    Write-Host "  Select-String -Path '$DataDir\logs\officetool-*.log' -Pattern '初始密码'"
+    Write-Host "  Select-String -Path '$DataDir\logs\dzjlb-*.log' -Pattern '初始密码'"
 } else {
     Write-Host "`n== WhatIf：未注册服务。检查以上布局无误后，去掉 -WhatIf 重新执行即可。=="
 }

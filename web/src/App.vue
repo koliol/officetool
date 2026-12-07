@@ -120,9 +120,9 @@ function onMustChangePassword() {
   passwordDialog.value = true
 }
 
-window.addEventListener('officetool:must-change-password', onMustChangePassword)
+window.addEventListener('dzjlb:must-change-password', onMustChangePassword)
 onUnmounted(() => {
-  window.removeEventListener('officetool:must-change-password', onMustChangePassword)
+  window.removeEventListener('dzjlb:must-change-password', onMustChangePassword)
 })
 
 watch(
@@ -214,7 +214,7 @@ watch(
     <header class="app-header">
       <div class="brand">
         <span class="brand-mark">OT</span>
-        <span>Office 检验记录（ELN）</span>
+        <span>DZJLB 检验记录（ELN）</span>
       </div>
 
       <!--

@@ -32,7 +32,7 @@
     │   └── QLS2409/SEC/检验记录.pdf
     ├── ExtractionRules/          ← 提取规则（同样是文件，按项目/检项存放）
     │   └── QLS2409/SEC/标准字段.json
-    └── plugin/OfficeToolPlugin.exe
+    └── plugin/DzjlbPlugin.exe
 ```
 
 > `Attachments` 与 `ExtractionRules` 目录**不用手工创建**：建项目/检项时应用会一并创建，
@@ -97,19 +97,19 @@ id 你的用户名
 ## 三、部署方式 A：SSH + docker compose（推荐）
 
 ### 3.1 上传代码
-把整个项目目录传到 NAS，例如 `/volume1/docker/officetool`：
+把整个项目目录传到 NAS，例如 `/volume1/docker/dzjlb`：
 
 ```bash
 # 在你的开发机上（把 <user> <nas_ip> 换成实际值）
 rsync -av --exclude node_modules --exclude bin --exclude obj \
-      ./OfficeTool/ <user>@<nas_ip>:/volume1/docker/officetool/
+      ./Dzjlb/ <user>@<nas_ip>:/volume1/docker/dzjlb/
 ```
 
 > 也可以只传源码后用群晖自带的 Git 功能克隆，效果相同。
 
 ### 3.2 配置 .env
 ```bash
-cd /volume1/docker/officetool
+cd /volume1/docker/dzjlb
 cp .env.example .env
 vi .env
 ```
@@ -132,8 +132,8 @@ PUID=1026
 PGID=100
 SUP_GIDS=100,101
 
-# 日志不需要配置：已改用 Docker 命名卷 officetool-logs（自动创建）。
-# 查看日志： sudo docker compose logs -f officetool
+# 日志不需要配置：已改用 Docker 命名卷 dzjlb-logs（自动创建）。
+# 查看日志： sudo docker compose logs -f dzjlb
 ```
 
 > 怎么确认该填什么组？`sudo synoacltool -get /volume1/OfficeDocs` 会显示
@@ -192,7 +192,7 @@ sudo docker compose up -d --build
 - 若 NAS 架构与构建机不同，需指定平台：
   ```bash
   # 或直接在 NAS 上构建（自动匹配本机架构，最省事）
-  sudo docker build --platform linux/arm64 -t officetool:1.0.0 .
+  sudo docker build --platform linux/arm64 -t dzjlb:1.0.0 .
   ```
 
 ### 3.4 受限网络：完全跳过 npm（推荐给国内 NAS）
@@ -225,7 +225,7 @@ cd web && npm ci && npm run build -- --outDir ../prebuilt/webdist --emptyOutDir
 
 ### 3.5 看日志
 ```bash
-sudo docker compose logs -f officetool
+sudo docker compose logs -f dzjlb
 ```
 
 启动成功时应看到：
@@ -233,7 +233,7 @@ sudo docker compose logs -f officetool
 ```
 模板根 校验通过（可读写）：/data/Templates
 数据根 校验通过（可读写）：/data/Data
-OfficeTool 启动完成。存储模式=Local，存储类型=LocalFileStore
+Dzjlb 启动完成。存储模式=Local，存储类型=LocalFileStore
   服务端模板根=/data/Templates
   服务端数据根=/data/Data
   客户端模板根=\\NAS\OfficeDocs\Templates
@@ -248,8 +248,8 @@ Now listening on: http://[::]:8080
 ## 四、部署方式 B：Container Manager 图形界面（DSM 7.2+）
 
 1. **套件中心**安装 **Container Manager**
-2. **项目** → 新增 → 项目名称 `officetool`
-3. 路径选择你上传代码的目录（如 `/volume1/docker/officetool`）
+2. **项目** → 新增 → 项目名称 `dzjlb`
+3. 路径选择你上传代码的目录（如 `/volume1/docker/dzjlb`）
 4. 来源选「**创建 docker-compose.yml**」，内容粘贴项目里的 `docker-compose.yml`
 5. 若不想用 `.env` 文件，把变量直接写进 compose（或在「环境」页签逐条添加）：
    | 变量 | 值 |
@@ -262,7 +262,7 @@ Now listening on: http://[::]:8080
    | `PGID` | 你的账号 gid（如 `100`） |
    | `SUP_GIDS` | 你的账号附加组，如 `100,101`（照抄 `id` 的 groups） |
 6. 下一步 → 完成，等待构建
-7. **容器** 页面确认 `officetool` 状态为「运行中」，点「详情 → 日志」看启动日志
+7. **容器** 页面确认 `dzjlb` 状态为「运行中」，点「详情 → 日志」看启动日志
 
 > Container Manager 的「项目」会读取项目目录下的 `.env` 文件，所以把 `.env.example`
 > 复制成 `.env` 改好再建项目即可。另外：部署包内含 `prebuilt/webdist`，
@@ -307,7 +307,7 @@ Now listening on: http://[::]:8080
 ### 5.5 时区（易忽略）
 - [ ] 在 NAS 本地时间**凌晨 0-8 点之间**新建一个文档（或临时把 `TZ` 改错再改回来对比）
 - [ ] 确认文件名日期 = **本地日期**，不是 UTC 日期
-- [ ] `sudo docker exec officetool date` → 显示的应是本地时间
+- [ ] `sudo docker exec dzjlb date` → 显示的应是本地时间
 
 ### 5.6 持久化（决定会不会丢数据）
 - [ ] 记下当前项目/文档数量
@@ -317,16 +317,16 @@ Now listening on: http://[::]:8080
 
 ### 5.7 备份
 - [ ] 文件部分：`OfficeDocs` 共享文件夹纳入 Hyper Backup / Snapshot Replication
-- [ ] 数据库：备份卷 `officetool-state`（或 `docker exec` 里 `sqlite3 /app/state/officetool.db ".backup /app/state/backup.db"`）
-- [ ] 密钥环：备份卷 `officetool-keys`（丢了会导致已加密凭据解不开）
-- [ ] 日志卷 `officetool-logs`：可选。丢了只是没有历史日志文件，不影响业务
+- [ ] 数据库：备份卷 `dzjlb-state`（或 `docker exec` 里 `sqlite3 /app/state/dzjlb.db ".backup /app/state/backup.db"`）
+- [ ] 密钥环：备份卷 `dzjlb-keys`（丢了会导致已加密凭据解不开）
+- [ ] 日志卷 `dzjlb-logs`：可选。丢了只是没有历史日志文件，不影响业务
 - [ ] **恢复演练**：恢复后执行一次 `POST /api/system/sync`，确认索引与文件一致
 
 > 三个命名卷的物理位置在 NAS 的 Docker 数据目录下（通常
 > `/volume1/@docker/volumes/`）。要迁机或手工备份可以用：
 > ```bash
-> sudo docker run --rm -v officetool-state:/src -v "$PWD":/dst alpine \
->     tar czf /dst/officetool-state.tar.gz -C /src .
+> sudo docker run --rm -v dzjlb-state:/src -v "$PWD":/dst alpine \
+>     tar czf /dst/dzjlb-state.tar.gz -C /src .
 > ```
 
 ---
@@ -385,7 +385,7 @@ sudo docker compose up -d
 验证：
 
 ```bash
-sudo docker compose logs officetool | grep -E "运行用户|校验通过"
+sudo docker compose logs dzjlb | grep -E "运行用户|校验通过"
 # ==> 运行用户 uid=1026 gid=100 附加组=[100,101]；内部状态目录归属已同步
 # 模板根 校验通过（可读写）：/data/Templates
 ```
@@ -407,7 +407,7 @@ sudo chmod 775 /volume1/OfficeDocs
 #   给对应用户/用户组「读写」，并勾选「应用到子文件夹」
 ```
 
-> 注：`docker compose exec officetool id` 会显示 `uid=0(root)` —— 这是正常的，
+> 注：`docker compose exec dzjlb id` 会显示 `uid=0(root)` —— 这是正常的，
 > 因为镜像以 root 进入（为了做上面那次 chown），**应用进程本身**才运行在 PUID/PGID。
 > 想确认应用进程的身份，看启动日志里那行 `==> 运行用户 uid=...`。
 
@@ -415,7 +415,7 @@ sudo chmod 775 /volume1/OfficeDocs
 `Storage:Client*Root` 没配置或写错。检查：
 
 ```bash
-sudo docker exec officetool printenv | grep -i storage
+sudo docker exec dzjlb printenv | grep -i storage
 curl -s http://127.0.0.1:8080/api/system/config
 ```
 `.env` 里 `NAS_HOST` / `SHARE_NAME` 要填**客户端访问 NAS 时用的名字**，
@@ -433,7 +433,7 @@ curl -s http://127.0.0.1:8080/api/system/config
 ### 5. 文档日期差一天
 容器时区问题。确认 `.env` 里 `TZ=Asia/Shanghai`，且重建后生效：
 ```bash
-sudo docker exec officetool date
+sudo docker exec dzjlb date
 ```
 
 ### 6. `docker compose` 命令不存在（DSM 7.0/7.1）
@@ -441,19 +441,19 @@ sudo docker exec officetool date
 
 ### 7. 升级到新版本
 ```bash
-cd /volume1/docker/officetool
+cd /volume1/docker/dzjlb
 git pull                      # 或重新上传代码
 sudo docker compose up -d --build
 ```
 数据在卷上，不会丢。**但注意**：数据库当前使用 `EnsureCreated()`，
-若新版本改了表结构不会自动迁移，升级前请先备份 `officetool-state` 卷。
+若新版本改了表结构不会自动迁移，升级前请先备份 `dzjlb-state` 卷。
 
 ### 8. `Bind mount failed: '...' does not exist`
 compose 启动时报某个宿主机路径不存在。原因是**绑定的目录必须先存在**，
 Docker 不会为 bind mount 自动建目录（命名卷才会）。
 
-- 报 `/volume1/docker/officetool/logs` → 旧版 compose 的问题，新版已改用命名卷
-  `officetool-logs`，重新解压部署包即可。
+- 报 `/volume1/docker/dzjlb/logs` → 旧版 compose 的问题，新版已改用命名卷
+  `dzjlb-logs`，重新解压部署包即可。
 - 报 `SHARE_PATH` 对应的路径 → 该共享文件夹还没在 DSM 里建好，或路径写错了。
   确认：`ls -d /volume1/OfficeDocs`
 
@@ -472,13 +472,13 @@ Docker 不会为 bind mount 自动建目录（命名卷才会）。
 **自动创建一个本地超级管理员**，并把初始密码打印到容器日志（只打印这一次）：
 
 ```bash
-docker compose logs officetool | grep 初始密码
+docker compose logs dzjlb | grep 初始密码
 # 已创建本地超级管理员 admin，初始密码：k7KpQmXw3nRtYb2f
 ```
 
 用它登录网页 → 改密 → 到「用户组 / 授权配置」里建组并授权，其他人才看得到内容。
 
-> 漏看了日志也不要紧：删掉 `officetool-state` 卷重来即可。
+> 漏看了日志也不要紧：删掉 `dzjlb-state` 卷重来即可。
 > 这只丢项目/模板的索引记录，`/data` 里的实际文件不受影响，重新同步一次就回来了。
 
 **为什么要自动建这个账号**：权限配错的典型后果是「所有人都不再有管理权限」，
@@ -492,7 +492,7 @@ docker compose logs officetool | grep 初始密码
 | Negotiate（SSO）| 已加域的内网 PC | 浏览器免登录。仅挂 `GET /api/auth/sso` |
 | Bearer 令牌 | 脚本 / 自动化 | 在网页「访问令牌」页生成，带 `Authorization: Bearer` |
 
-**桌面插件不在此列**：它只处理 `officetool://` 协议、把共享路径交给 Windows 打开，
+**桌面插件不在此列**：它只处理 `dzjlb://` 协议、把共享路径交给 Windows 打开，
 全程不调用接口，因此无论鉴权开不开都能用。
 
 ### 7.3 接入域（按需）
@@ -502,7 +502,7 @@ docker compose logs officetool | grep 初始密码
 ```ini
 # .env
 AUTH_DOMAIN=contoso.com
-AUTH_LDAP_USER=svc-officetool          # AD 里预先建好的机器账号
+AUTH_LDAP_USER=svc-dzjlb          # AD 里预先建好的机器账号
 AUTH_LDAP_PASSWORD=...
 ```
 
@@ -566,10 +566,10 @@ AUTH_ENABLED=false
 
 ```bash
 # 方式一：访问令牌（网页「访问令牌」页生成）
-OFFICETOOL_TOKEN=otk_xxx bash scripts/api-smoke.sh
+DZJLB_TOKEN=otk_xxx bash scripts/api-smoke.sh
 
 # 方式二：账号口令（脚本内部自动换 Cookie）
-OFFICETOOL_USER=admin OFFICETOOL_PASS='...' bash scripts/api-smoke.sh
+DZJLB_USER=admin DZJLB_PASS='...' bash scripts/api-smoke.sh
 ```
 
 ---
@@ -582,7 +582,7 @@ OFFICETOOL_USER=admin OFFICETOOL_PASS='...' bash scripts/api-smoke.sh
    不是面向公网的安全边界。
 3. 端口绑定可进一步收紧——把 compose 里改成 `"127.0.0.1:8080:8080"` 只允许本机，
    再通过群晖反向代理对外提供（可叠加群晖的访问控制）。
-4. 定期备份 `officetool-state` 与 `officetool-keys` 两个卷。
+4. 定期备份 `dzjlb-state` 与 `dzjlb-keys` 两个卷。
    后者是 Data Protection 密钥环，丢了会导致已加密的凭据无法解密。
 5. HTTP 明文传输下面向公网时，登录口令与 Cookie 都会被嗅探。
    内网可用；若要出内网，必须先上 HTTPS（反向代理 + 证书）。

@@ -43,15 +43,15 @@ cd scripts\windows
 默认布局（都可以用参数改）：
 
 ```
-C:\OfficeTool\app            程序（dotnet publish 产物）
-C:\OfficeToolData\
+C:\Dzjlb\app            程序（dotnet publish 产物）
+C:\DzjlbData\
   ├─ Templates\              模板（历史文件；ELN 模板在数据库里）
   ├─ Data\                   历史文档
   ├─ Attachments\            附件
   ├─ ExtractionRules\        提取规则（旧版文件形态；新版规则在数据库里）
   ├─ Records\                ELN 记录的原始报告 PDF（按 项目\检项\记录号 分层）
   ├─ _trash\                 回收站
-  ├─ state\officetool.db     SQLite 数据库
+  ├─ state\dzjlb.db     SQLite 数据库
   ├─ keys\                   Data Protection 密钥环（必须持久化！丢了 Cookie 全部失效）
   └─ logs\                   按天滚动的日志
 ```
@@ -65,7 +65,7 @@ C:\OfficeToolData\
 初始管理员密码只在**服务日志**里出现一次：
 
 ```powershell
-Select-String -Path "C:\OfficeToolData\logs\officetool-*.log" -Pattern "初始密码"
+Select-String -Path "C:\DzjlbData\logs\dzjlb-*.log" -Pattern "初始密码"
 ```
 
 登录后第一件事是改密码，然后到「提取规则」页把内置规则（不溶性微粒）
@@ -80,7 +80,7 @@ Select-String -Path "C:\OfficeToolData\logs\officetool-*.log" -Pattern "初始�
 > 若安装时用了非默认数据目录，升级时请显式传 `-DataDir`：
 > 脚本按它定位 `install-settings.json`（安装参数），找不到会退回默认目录/端口/服务名。
 
-数据库每次升级前自动备份到 `state\officetool.<时间戳>.bak`（保留最近 5 份）。
+数据库每次升级前自动备份到 `state\dzjlb.<时间戳>.bak`（保留最近 5 份）。
 
 ## 卸载
 
@@ -94,10 +94,10 @@ Select-String -Path "C:\OfficeToolData\logs\officetool-*.log" -Pattern "初始�
 | 项 | Docker（群晖） | Windows 原生 |
 |---|---|---|
 | 配置文件 | 环境变量（docker-compose.yml） | `app\appsettings.Production.json`（脚本生成） |
-| 数据路径 | `/data/...`（容器内） | `C:\OfficeToolData\...` |
+| 数据路径 | `/data/...`（容器内） | `C:\DzjlbData\...` |
 | 客户端路径 | `\\NAS\OfficeDocs\...` | `-ClientRoot` 指定，或与本机路径相同 |
 | 进程管理 | 容器 restart + entrypoint 降权 | Windows 服务（SCM 崩溃自动重启） |
-| 日志 | stdout + 卷 | `DataDir\logs\officetool-*.log` |
+| 日志 | stdout + 卷 | `DataDir\logs\dzjlb-*.log` |
 
 ## 常见问题
 
@@ -107,7 +107,7 @@ Select-String -Path "C:\OfficeToolData\logs\officetool-*.log" -Pattern "初始�
   `install.ps1`（幂等，数据不受影响），或直接编辑 `app\appsettings.Production.json`
   后重启服务。
 - **端口被占用**：换 `-Port` 重装，或编辑 `appsettings` 后用
-  `sc.exe config OfficeTool binPath= ...` 修改启动参数。
+  `sc.exe config Dzjlb binPath= ...` 修改启动参数。
 - **升级后配置被还原**：升级沿用了 `install-settings.json` 里保存的参数；
   手工改过配置文件的，升级后需要重新改一次（或把定制项挪进
   `appsettings.Overrides.json`，ASP.NET Core 会自动叠加）。

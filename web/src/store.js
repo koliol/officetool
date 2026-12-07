@@ -1,7 +1,7 @@
 import { defineStore } from 'pinia'
 import { projectApi, systemApi, templateApi, documentApi } from './api'
 
-const PLUGIN_FLAG = 'officetool.pluginConfirmed'
+const PLUGIN_FLAG = 'dzjlb.pluginConfirmed'
 
 export const useAppStore = defineStore('app', {
   state: () => ({
@@ -27,7 +27,7 @@ export const useAppStore = defineStore('app', {
   }),
 
   getters: {
-    protocol: (s) => s.config?.protocol || 'officetool',
+    protocol: (s) => s.config?.protocol || 'dzjlb',
     allowedExtensions: (s) => s.config?.allowedExtensions || [],
     /** 未安装插件时的提示文案（设计文档 §8.3） */
     pluginHint: (s) =>
@@ -134,7 +134,7 @@ export const useAppStore = defineStore('app', {
       this.dataVersion += 1
     },
 
-    /** 构造 officetool://open?path=<URL 编码的客户端路径>（设计文档 §8.3、§9.2） */
+    /** 构造 dzjlb://open?path=<URL 编码的客户端路径>（设计文档 §8.3、§9.2） */
     buildProtocolUrl(file) {
       return `${this.protocol}://open?path=${encodeURIComponent(file.accessPath)}`
     },

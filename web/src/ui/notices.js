@@ -16,7 +16,7 @@ let seq = 0
 
 export const notices = reactive([])
 
-const SEEN_KEY = 'officetool.dismissedNotices'
+const SEEN_KEY = 'dzjlb.dismissedNotices'
 
 function loadSeen() {
   try {

@@ -9,8 +9,8 @@
 
 | 文件 | 大小 | 需要什么 | 什么时候用 |
 |---|---|---|---|
-| `OfficeToolPlugin-standalone.exe` | 约 65MB | **什么都不用装** | **默认选这个**，双击就能用 |
-| `OfficeToolPlugin.exe` | 约 180KB | 需要先装 .NET 8 桌面运行时 | 电脑上已经装过 .NET 8 桌面运行时 |
+| `DzjlbPlugin-standalone.exe` | 约 65MB | **什么都不用装** | **默认选这个**，双击就能用 |
+| `DzjlbPlugin.exe` | 约 180KB | 需要先装 .NET 8 桌面运行时 | 电脑上已经装过 .NET 8 桌面运行时 |
 
 > 不确定就选 **standalone**。它是自包含的，不依赖任何系统组件，
 > 唯一的代价是文件大一点。
@@ -20,7 +20,7 @@
 ### 方式 A：图形界面（推荐给所有人）
 
 1. 把 exe 拷到本机一个**不会被随手删掉**的位置，例如
-   `C:\Users\<你的用户名>\AppData\Local\OfficeTool\`
+   `C:\Users\<你的用户名>\AppData\Local\Dzjlb\`
    （不要放在「下载」文件夹里，清理下载目录会让插件失效）
 2. **双击** exe
 3. 右下角通知区域出现一个小图标 → 安装完成
@@ -31,17 +31,17 @@
 
 ```cmd
 :: 注册协议 + 开机自启
-OfficeToolPlugin-standalone.exe --install
+DzjlbPlugin-standalone.exe --install
 
 :: 只清理注册信息（程序文件与配置、日志保留）
-OfficeToolPlugin-standalone.exe --uninstall
+DzjlbPlugin-standalone.exe --uninstall
 ```
 
 ## 三、怎么用
 
 1. 打开网页 `http://<NAS地址>:8080/`
 2. 在列表里**点文件名**
-3. 浏览器第一次会问「是否允许打开 officetool」→ 勾选「始终允许」→ 确定
+3. 浏览器第一次会问「是否允许打开 dzjlb」→ 勾选「始终允许」→ 确定
 4. 文件就在本机 Office 里打开了
 
 如果第 3 步没看到询问，直接双击了也没反应，多半是插件没在运行 ——
@@ -73,17 +73,17 @@ OfficeToolPlugin-standalone.exe --uninstall
 
 **「无法识别协议地址」？**
 网页给的地址格式不对。正常形如
-`officetool://open?path=...`，把这个提示截图发给管理员。
+`dzjlb://open?path=...`，把这个提示截图发给管理员。
 
 **想彻底卸载？**
-1. `OfficeToolPlugin-standalone.exe --uninstall`
+1. `DzjlbPlugin-standalone.exe --uninstall`
 2. 删除 exe 文件
-3. 删除 `%APPDATA%\OfficeTool\`（配置与日志）
+3. 删除 `%APPDATA%\Dzjlb\`（配置与日志）
 
-注册信息全在当前用户注册表 `HKEY_CURRENT_USER\Software\Classes\officetool`，
+注册信息全在当前用户注册表 `HKEY_CURRENT_USER\Software\Classes\dzjlb`，
 不需要管理员权限即可清除。
 
 **装了没生效，怀疑被安全软件拦了？**
 插件只做三件事：读当前用户的注册表协议项、调用系统默认程序打开文件、
 在通知区域显示图标。不联网、不访问除共享盘以外的路径。
-日志在 `%APPDATA%\OfficeTool\plugin.log`，可以拿给 IT 排查。
+日志在 `%APPDATA%\Dzjlb\plugin.log`，可以拿给 IT 排查。

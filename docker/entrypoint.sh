@@ -45,4 +45,4 @@ done
 echo "==> 运行用户 uid=$PUID gid=$PGID 附加组=[$GROUP_LIST]；内部状态目录归属已同步"
 
 exec setpriv --reuid="$PUID" --regid="$PGID" --groups="$GROUP_LIST" -- \
-    dotnet /app/OfficeTool.Api.dll
+    dotnet /app/Dzjlb.Api.dll

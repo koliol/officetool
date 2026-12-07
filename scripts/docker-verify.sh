@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # 容器形态验证：镜像构建产物是否真的能跑起来、映射对不对、数据会不会丢。
 # 用法： sudo bash scripts/docker-verify.sh
-# 前置： 已执行 sudo docker build -t officetool:1.0.0 .
+# 前置： 已执行 sudo docker build -t dzjlb:1.0.0 .
 set -u
 
-IMAGE=officetool:1.0.0
-NAME=officetool-verify
+IMAGE=dzjlb:1.0.0
+NAME=dzjlb-verify
 PORT=8080
-SHARE=/tmp/officetool-verify-share
-STATE_VOL=officetool-verify-state
-KEYS_VOL=officetool-verify-keys
+SHARE=/tmp/dzjlb-verify-share
+STATE_VOL=dzjlb-verify-state
+KEYS_VOL=dzjlb-verify-keys
 
 # 第 1~7 节验证的是「容器管道」：挂载、持久化、客户端视角路径、文件落盘。
 # 这些与被测的鉴权功能正交，而鉴权默认开启会让所有裸 curl 变成 401，

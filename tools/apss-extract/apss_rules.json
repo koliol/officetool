@@ -1,6 +1,6 @@
 {
   "version": "1.0",
-  "description": "APSS(LiQuilaz 颗粒计数器) Series Average Data Report 提取规则。officetool 内的\"PDF提取\"与独立脚本共用同一份规则。",
+  "description": "APSS(LiQuilaz 颗粒计数器) Series Average Data Report 提取规则。dzjlb 内的\"PDF提取\"与独立脚本共用同一份规则。",
 
   "anchors": {
     "project_label": "Project name",

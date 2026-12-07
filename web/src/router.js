@@ -6,7 +6,7 @@ import { reactive } from 'vue'
  * 为什么不用 vue-router：
  *   1. 页面只有十来个、没有嵌套路由，引入一个路由库换不来任何实际能力；
  *   2. hash 路由不需要服务端回退配置，Kestrel 只托管静态文件即可；
- *      群晖反向代理把应用挂在子路径（如 /officetool）下也不会失效；
+ *      群晖反向代理把应用挂在子路径（如 /dzjlb）下也不会失效；
  *   3. 依赖越少，构建产物越小、升级面越窄（本项目已因终端安全策略踩过构建坑）。
  *
  * 接口形状刻意与 vue-router 对齐（`current.path` / `current.name` / `navigate()`），
@@ -101,7 +101,7 @@ function apply() {
   current.notFound = !match
   current.version += 1
 
-  document.title = match ? `${target.title} · Office 检验记录` : 'Office 文档管理工具'
+  document.title = match ? `${target.title} · DZJLB 检验记录` : 'DZJLB 检验记录（ELN）'
 }
 
 /**

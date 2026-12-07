@@ -102,7 +102,7 @@ onMounted(load)
           <el-table-column label="操作" width="180" fixed="right">
             <template #default="{ row }">
               <el-button link type="primary" size="small" @click="copyPath(row)">复制路径</el-button>
-              <a class="el-button el-button--primary is-link" :href="`officetool://open?path=${encodeURIComponent(row.accessPath)}`">
+              <a class="el-button el-button--primary is-link" :href="`dzjlb://open?path=${encodeURIComponent(row.accessPath)}`">
                 打开
               </a>
             </template>

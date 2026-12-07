@@ -36,7 +36,7 @@
 ### 1.3 SMB 共享准备（设计文档 §10.2）
 - [ ] 在文件服务器创建共享目录：`\\server\share\OfficeDocs\`
 - [ ] 在其下创建 `Templates\` 与 `Data\` 两个子目录
-- [ ] 创建专用域账号，例如 `YOURDOMAIN\svc_officetool`
+- [ ] 创建专用域账号，例如 `YOURDOMAIN\svc_dzjlb`
 - [ ] 授予该账号对 `OfficeDocs` 的**读写**权限（最小权限：仅此目录）
 - [ ] 在 Web 服务器上用该账号手动访问 `\\server\share\OfficeDocs\`，确认网络与权限连通
 
@@ -66,8 +66,8 @@ curl -X POST http://localhost:5080/api/system/protect `
 ```csharp
 // Program.cs 中替换 AddDataProtection() 那一行
 builder.Services.AddDataProtection()
-    .SetApplicationName("OfficeTool")
-    .PersistKeysToFileSystem(new DirectoryInfo(@"D:\OfficeTool\keys"));  // 该目录须给应用池标识读写权限
+    .SetApplicationName("Dzjlb")
+    .PersistKeysToFileSystem(new DirectoryInfo(@"D:\Dzjlb\keys"));  // 该目录须给应用池标识读写权限
 ```
 
 - [ ] 部署前完成上述调整，并**在目标机上**重新生成一次密文（不要把开发机的密文搬过去）
@@ -78,32 +78,32 @@ builder.Services.AddDataProtection()
 
 ### 3.1 构建
 ```powershell
-# 1) 前端构建（产物会落到 src\OfficeTool.Api\wwwroot）
+# 1) 前端构建（产物会落到 src\Dzjlb.Api\wwwroot）
 cd web
 npm ci
 npm run build
 
 # 2) 后端发布
-cd ..\src\OfficeTool.Api
-dotnet publish -c Release -o D:\OfficeTool\app
+cd ..\src\Dzjlb.Api
+dotnet publish -c Release -o D:\Dzjlb\app
 ```
-- [ ] 确认 `D:\OfficeTool\app\wwwroot\index.html` 存在
+- [ ] 确认 `D:\Dzjlb\app\wwwroot\index.html` 存在
       （**顺序很重要**：先 `npm run build` 再 `dotnet publish`，否则 wwwroot 为空、页面 404）
 
 ### 3.2 配置
-- [ ] 复制 `appsettings.Production.json` 到 `D:\OfficeTool\app\`，填写：
+- [ ] 复制 `appsettings.Production.json` 到 `D:\Dzjlb\app\`，填写：
       - `Smb:Root` / `TemplatesRoot` / `DataRoot` → `\\server\share\OfficeDocs\...`
       - `Smb:Domain` / `UserName` → 专用域账号
       - `Smb:EncryptedPassword` → 第二节生成的密文
       - `Smb:UseLocalFileStore` → **`false`**
       - `DesktopPlugin:DownloadUrl` → 插件安装包的内网地址
 - [ ] 确认应用池标识对该目录有读写权限：
-      `icacls D:\OfficeTool\app /grant "IIS AppPool\OfficeTool"^(OI^)(CI^)M`
-- [ ] 确认 `D:\OfficeTool\app\logs` 目录可写（Serilog 按天滚动）
+      `icacls D:\Dzjlb\app /grant "IIS AppPool\Dzjlb"^(OI^)(CI^)M`
+- [ ] 确认 `D:\Dzjlb\app\logs` 目录可写（Serilog 按天滚动）
 
 ### 3.3 IIS 站点
-- [ ] 新建应用程序池 `OfficeTool`：**.NET CLR 版本 = 无托管代码**，托管管道 = 集成
-- [ ] 新建网站，物理路径指向 `D:\OfficeTool\app`，绑定端口
+- [ ] 新建应用程序池 `Dzjlb`：**.NET CLR 版本 = 无托管代码**，托管管道 = 集成
+- [ ] 新建网站，物理路径指向 `D:\Dzjlb\app`，绑定端口
 - [ ] （可选）配置 HTTPS 绑定并强制跳转
 - [ ] 启用 WebSocket？—— 本项目不需要
 - [ ] 确认 `web.config` 已由 `dotnet publish` 生成（含 `AspNetCoreModuleV2`）
@@ -111,8 +111,8 @@ dotnet publish -c Release -o D:\OfficeTool\app
 ### 3.4 Kestrel 方案（替代 IIS）
 ```powershell
 # 注册为 Windows 服务
-sc.exe create OfficeTool binPath= "D:\OfficeTool\app\OfficeTool.Api.exe --urls http://0.0.0.0:5080" start= auto
-sc.exe start OfficeTool
+sc.exe create Dzjlb binPath= "D:\Dzjlb\app\Dzjlb.Api.exe --urls http://0.0.0.0:5080" start= auto
+sc.exe start Dzjlb
 ```
 - [ ] 用 IIS 做反向代理指向 `http://127.0.0.1:5080`（或直接暴露端口，按内网策略决定）
 
@@ -135,7 +135,7 @@ sc.exe start OfficeTool
 ### 4.2 SMB 凭据模拟（最高风险项）
 - [ ] 新建项目 `SMOKE01` → 观察文件服务器上**同时出现**
       `Templates\SMOKE01\` 与 `Data\SMOKE01\`
-- [ ] 若失败，看 `D:\OfficeTool\app\logs\officetool-<日期>.log` 中的 Win32 错误码：
+- [ ] 若失败，看 `D:\Dzjlb\app\logs\dzjlb-<日期>.log` 中的 Win32 错误码：
       | 错误码 | 含义 | 处置 |
       |---|---|---|
       | 5 | 拒绝访问 | 账号密码错误，或未授予共享权限 |
@@ -173,14 +173,14 @@ sc.exe start OfficeTool
 
 ### 4.5 界面对齐（设计文档 §8.3）
 - [ ] 未装插件时点击文件 → 弹窗显示 UNC 路径 + "复制路径"按钮可复制
-- [ ] 协议链接形如 `officetool://open?path=%5C%5Cserver%5C...`（已 URL 编码）
+- [ ] 协议链接形如 `dzjlb://open?path=%5C%5Cserver%5C...`（已 URL 编码）
 - [ ] 装插件后点击文件 → 唤起本机 Office 打开 SMB 原文件
 
 ### 4.6 运维
 - [ ] `POST /api/system/sync` 可修正元数据（手工在 SMB 放一个文件 → 同步后被索引）
 - [ ] `GET /api/logs` 能看到上传/新建/删除/重命名记录，含客户端 IP
 - [ ] 日志按天滚动，保留 31 天
-- [ ] 备份：文件服务器备份策略覆盖 `OfficeDocs`；数据库 `officetool.db` 纳入备份
+- [ ] 备份：文件服务器备份策略覆盖 `OfficeDocs`；数据库 `dzjlb.db` 纳入备份
 - [ ] 恢复演练：恢复 SMB + 数据库后执行一次 `/api/system/sync`，索引与文件一致
 
 ---
@@ -192,7 +192,7 @@ sc.exe start OfficeTool
 3. **无鉴权**：设计文档 §11 把 Windows 身份验证列为"后续"，当前任何人只要能访问站点就有全部权限。务必保证站点仅内网可达。
 4. **Data Protection 密钥环**：见第二节警告，不持久化会导致密文失效。
 5. **数据库用 `EnsureCreated()`**：升级时若表结构变化不会自动迁移。正式迭代前应改用 EF Core Migrations。
-6. **桌面插件尚未实现**：设计文档 §9 的 `OfficeTool.exe` 与 MSI 待开发，当前只能走"复制路径"路径。
+6. **桌面插件尚未实现**：设计文档 §9 的 `Dzjlb.exe` 与 MSI 待开发，当前只能走"复制路径"路径。
 
 ---
 

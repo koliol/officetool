@@ -2,7 +2,7 @@
 """APSS (LiQuilaz 颗粒计数器) Series Average Data Report 解析器。
 
 规则全部外置在 apss_rules.json，本模块只负责执行，不含业务判断的硬编码。
-独立脚本与 officetool 侧的集成共用这一个模块，避免两套实现对不上。
+独立脚本与 dzjlb 侧的集成共用这一个模块，避免两套实现对不上。
 
 用法:
     from apss_parser import load_rules, parse_pdf

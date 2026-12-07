@@ -15,14 +15,14 @@
 # 前端依赖与产物
 web/node_modules/
 web/dist/
-src/OfficeTool.Api/wwwroot/
+src/Dzjlb.Api/wwwroot/
 
 # 运行时数据
 *.db
 *.db-shm
 *.db-wal
 logs/
-officetool-share/
+dzjlb-share/
 
 # 文档与脚本（镜像里不需要）
 docs/

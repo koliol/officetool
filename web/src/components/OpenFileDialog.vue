@@ -34,7 +34,7 @@ async function copyPath() {
 
 function openWithPlugin() {
   if (!props.file) return
-  // 触发自定义协议；浏览器会询问是否允许打开 officetool
+  // 触发自定义协议；浏览器会询问是否允许打开 dzjlb
   window.location.href = protocolUrl.value
   close()
 }

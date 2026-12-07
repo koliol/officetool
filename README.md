@@ -1,4 +1,4 @@
-# Office 检验记录（ELN）· Office 文档管理工具
+# DZJLB · 检验记录（ELN）
 
 内网检验记录与文档管理平台，产品形态正在从「模板文件管理」转向 **ELN（电子实验记录）**：
 
@@ -48,14 +48,14 @@ cd scripts\windows
 
 ```bash
 # 后端（默认 5080）
-cd src/OfficeTool.Api
+cd src/Dzjlb.Api
 ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://127.0.0.1:5080
 
 # 前端（5173，/api 自动代理到 5080）
 cd web && npm install && npm run dev      # → http://127.0.0.1:5173
 ```
 
-开发环境使用 `Storage:Mode=Local`，文件落在 `./officetool-share/`。
+开发环境使用 `Storage:Mode=Local`，文件落在 `./dzjlb-share/`。
 
 ## 测试
 
@@ -79,14 +79,14 @@ bash scripts/api-smoke.sh         # 接口冒烟（需后端在 5080 运行）
 ## 目录结构
 
 ```
-src/OfficeTool.Core/     领域逻辑（无 ASP.NET 依赖，可独立测试）
+src/Dzjlb.Core/     领域逻辑（无 ASP.NET 依赖，可独立测试）
   Abstractions/          IFileStore 文件存储抽象
   Storage/               LocalFileStore（容器/本地）/ UncFileStore + UncConnection（Windows UNC）
   Services/              PathGuard 路径安全（含符号链接逃逸守卫）、FormSchema 表单结构校验、
                          ExtractionRule/ExtractionEngine 提取规则引擎、PdfTextReader（PdfPig）、
                          RecordDataValidator 记录校验、NameValidator、DocumentNamingService、PathLayout
   Models/ Options/       实体与配置（含 ELN 六表与 SecurityOptions）
-src/OfficeTool.Api/      ASP.NET Core 8 Web API
+src/Dzjlb.Api/      ASP.NET Core 8 Web API
   Controllers/           form-templates / form-records / extraction-rules(管理) /
                          projects / templates / documents / attachments / auth / admin / system
   Services/              FormTemplateService / FormRecordService / ExtractionService /

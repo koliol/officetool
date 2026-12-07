@@ -4,7 +4,7 @@
 行是每次检测，列是 ≥2μm / ≥10μm / ≥25μm 及其向上取整修约值。
 
 规则与解析实现**只有一份**（`apss_rules.json` + `apss_parser.py`），
-独立脚本与 officetool 集成共用，不会出现两套实现对不上的情况。
+独立脚本与 dzjlb 集成共用，不会出现两套实现对不上的情况。
 
 ---
 
@@ -140,12 +140,12 @@ python apss_extract.py --force          # 跳过空值率异常检查（不建�
 
 ---
 
-## 五、集成到 officetool
+## 五、集成到 dzjlb
 
 推荐形态（规则已抽成配置，双端共用，算法只有一份）：
 
 1. 本目录整体放进仓库 `tools/apss-extract/`，规则文件路径随包发布。
-2. officetool 后端在「上传 PDF → 提取到模板 Excel」的动作里，以进程方式调用 `apss_extract.py`，
+2. dzjlb 后端在「上传 PDF → 提取到模板 Excel」的动作里，以进程方式调用 `apss_extract.py`，
    用 `--pdf-dir` 指向临时上传目录、`--xlsx` 指向模板/输出文件。
 3. 容器内需装 Python 3 与 `pdfplumber` + `openpyxl`；若不想引入 Python 依赖，
    则在 .NET 侧用 PdfPig 实现同样的**遍历规则**，但规则文件仍读同一份 `apss_rules.json`。

@@ -13,7 +13,7 @@ import { formatTime } from '../ui/format'
  * 典型场景是部署验证脚本 `scripts/api-smoke.sh` 与后续的自动化任务。
  * 令牌就是给这类调用方的一条不依赖浏览器状态的身份通道。
  *
- * 注意：**桌面插件（officetool://）并不需要令牌**。它只做两件事：
+ * 注意：**桌面插件（dzjlb://）并不需要令牌**。它只做两件事：
  * 解析协议地址、把 UNC 路径交给系统 Shell 打开，全程不发 HTTP 请求。
  * 这里提供的令牌是给脚本用的，不是给插件用的。
  *
@@ -148,7 +148,7 @@ onMounted(load)
           开启鉴权后，没有浏览器登录态的调用方需要一个令牌才能访问接口。请求时带上
           <code>Authorization: Bearer &lt;令牌&gt;</code> 即可。
           <br />
-          <strong>桌面插件不需要令牌</strong>：它只解析 <code>officetool://</code> 协议并把共享路径交给
+          <strong>桌面插件不需要令牌</strong>：它只解析 <code>dzjlb://</code> 协议并把共享路径交给
           Windows 打开，全程不调用接口。
           <br />
           明文令牌<strong>只在生成时显示一次</strong>，请当场复制保存；若丢失只能重新生成。

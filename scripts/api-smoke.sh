@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
-# OfficeTool API 冒烟测试：覆盖 §7.5 端点 + 安全用例
+# Dzjlb API 冒烟测试：覆盖 §7.5 端点 + 安全用例
 # 可用环境变量指向不同环境：
 #   BASE_URL    默认 http://127.0.0.1:5080（容器部署可传 http://127.0.0.1:8080）
-#   SHARE_ROOT  默认 /home/ubuntu/officetool-share（须为服务端看到的存储根父目录）
+#   SHARE_ROOT  默认 /home/ubuntu/dzjlb-share（须为服务端看到的存储根父目录）
 #
 # 鉴权（服务端 Auth:Enabled=true 时**必须**提供，否则全部用例会以 401 失败）：
-#   OFFICETOOL_TOKEN=otk_xxx                    直接用访问令牌
-#   OFFICETOOL_USER=admin OFFICETOOL_PASS=xxx   用账号登录，脚本内自动换 Cookie
+#   DZJLB_TOKEN=otk_xxx                    直接用访问令牌
+#   DZJLB_USER=admin DZJLB_PASS=xxx   用账号登录，脚本内自动换 Cookie
 #   两个都不给 → 按「未开启鉴权」跑（对应 Auth:Enabled=false 的部署）
 set -u
 B=${BASE_URL:-http://127.0.0.1:5080}
-SHARE=${SHARE_ROOT:-/home/ubuntu/officetool-share}
+SHARE=${SHARE_ROOT:-/home/ubuntu/dzjlb-share}
 PASS=0; FAIL=0
 
 chk() { # chk <描述> <期望> <实际>
@@ -36,12 +36,12 @@ trap 'rm -rf "$WORK_DIR"' EXIT
 AUTH_ARGS=()
 AUTH_MODE="未启用（按 Auth:Enabled=false 处理）"
 
-if [ -n "${OFFICETOOL_TOKEN:-}" ]; then
-  AUTH_ARGS=(-H "Authorization: Bearer $OFFICETOOL_TOKEN")
+if [ -n "${DZJLB_TOKEN:-}" ]; then
+  AUTH_ARGS=(-H "Authorization: Bearer $DZJLB_TOKEN")
   AUTH_MODE="访问令牌"
-elif [ -n "${OFFICETOOL_USER:-}" ] && [ -n "${OFFICETOOL_PASS:-}" ]; then
+elif [ -n "${DZJLB_USER:-}" ] && [ -n "${DZJLB_PASS:-}" ]; then
   AUTH_ARGS=(-b "$COOKIE_JAR")
-  AUTH_MODE="账号口令（$OFFICETOOL_USER）"
+  AUTH_MODE="账号口令（$DZJLB_USER）"
 fi
 
 code() { # code <curl 参数...> → 输出 HTTP 状态码，响应体写入 $BODY_FILE
@@ -55,14 +55,14 @@ body() { cat "$BODY_FILE"; }
 echo "═══ 0. 鉴权前置检查 ═══"
 echo "     凭据方式: $AUTH_MODE"
 
-if [ -n "${OFFICETOOL_USER:-}" ] && [ -z "${OFFICETOOL_TOKEN:-}" ]; then
+if [ -n "${DZJLB_USER:-}" ] && [ -z "${DZJLB_TOKEN:-}" ]; then
   LOGIN_CODE=$(code -X POST "$B/api/auth/login" \
     -H 'Content-Type: application/json' \
-    -d "{\"userName\":\"$OFFICETOOL_USER\",\"password\":\"$OFFICETOOL_PASS\"}" \
+    -d "{\"userName\":\"$DZJLB_USER\",\"password\":\"$DZJLB_PASS\"}" \
     -c "$COOKIE_JAR")
   if [ "$LOGIN_CODE" != "200" ]; then
     echo "  ✗ 登录失败（HTTP $LOGIN_CODE）：$(body)" >&2
-    echo "    请确认账号口令，或改用 OFFICETOOL_TOKEN。" >&2
+    echo "    请确认账号口令，或改用 DZJLB_TOKEN。" >&2
     exit 1
   fi
   echo "  ✓ 登录成功，已取得会话 Cookie"
@@ -73,8 +73,8 @@ if [ "$ME_CODE" = "401" ]; then
   echo "" >&2
   echo "  ✗ /api/auth/me 返回 401 —— 服务端已开启鉴权，但本次运行没有可用凭据。" >&2
   echo "    任选一种方式重跑：" >&2
-  echo "      OFFICETOOL_TOKEN=otk_xxx $0" >&2
-  echo "      OFFICETOOL_USER=admin OFFICETOOL_PASS='...' $0" >&2
+  echo "      DZJLB_TOKEN=otk_xxx $0" >&2
+  echo "      DZJLB_USER=admin DZJLB_PASS='...' $0" >&2
   echo "    （令牌可在网页「访问令牌」页生成；账号即登录本工具用的域账号或本地账号）" >&2
   echo "" >&2
   echo "    若这个部署本就不打算开鉴权，请确认配置里 Auth:Enabled=false。" >&2

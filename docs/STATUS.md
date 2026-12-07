@@ -1,4 +1,4 @@
-# Office 文档管理工具 — 项目状态记录
+# DZJLB 检验记录（ELN）— 项目状态记录
 
 > 本文档是项目交接与状态追踪的**唯一事实来源**。每次改动后更新。
 
@@ -6,11 +6,11 @@
 
 | 项 | 值 |
 |---|---|
-| 项目名 | Office 文档管理工具（OfficeTool） |
+| 项目名 | DZJLB（检验记录 / ELN，代号 Dzjlb） |
 | 依据文档 | 《Office 文档管理工具 完整设计文档 V1.0》 |
-| 仓库路径 | `/home/ubuntu/projects/OfficeTool` |
-| 本轮改造工作副本 | `D:\WorkBoddy\office\officetool`（Windows，从 zip 解压，无 `.git`） |
-| 改造设计文档 | `OfficeTool-改造设计-v1.md`（鉴权/模板复制/页面改版，本轮唯一设计事实来源） |
+| 仓库路径 | `/home/ubuntu/projects/Dzjlb` |
+| 本轮改造工作副本 | `D:\WorkBoddy\office\dzjlb`（Windows，从 zip 解压，无 `.git`） |
+| 改造设计文档 | `Dzjlb-改造设计-v1.md`（鉴权/模板复制/页面改版，本轮唯一设计事实来源） |
 | 部署形态 | **群晖 NAS + Docker**（`docker-compose.yml` + 多阶段 `Dockerfile`） |
 | 技术栈 | ASP.NET Core 8 (net8.0) + EF Core 8 + SQLite(WAL) + Vue 3 + Element Plus + Vite |
 | 开发/验证机 | Ubuntu 24.04.4 LTS + Docker 29.1.3 (x86_64) |
@@ -37,7 +37,7 @@
 
 ## 三、资源清单
 
-### Core `src/OfficeTool.Core`（无 ASP.NET 依赖，可独立测试）
+### Core `src/Dzjlb.Core`（无 ASP.NET 依赖，可独立测试）
 | 组件 | 职责 |
 |---|---|
 | `IFileStore` / `LocalFileStore` / `UncFileStore` + `UncConnection` | 存储抽象与两种实现 |
@@ -48,7 +48,7 @@
 | `ClientPathBuilder` | 客户端可访问路径生成（UNC 拼接，避免混合分隔符） |
 | `StorageOptions` / `UploadOptions` / `DesktopPluginOptions` / `ExtractionOptions` | 配置模型（含附件根与提取规则） |
 
-### Api `src/OfficeTool.Api`
+### Api `src/Dzjlb.Api`
 | 组件 | 职责 |
 |---|---|
 | `ProjectsController` / `TemplatesController` / `DocumentsController` / `SystemController` | §7.5 全部端点 + sync/logs/config/protect |
@@ -76,8 +76,8 @@
 ### 测试与脚本
 | 路径 | 说明 |
 |---|---|
-| `tests/OfficeTool.Core.Tests` | xUnit **77 项** |
-| `tests/OfficeTool.Api.Tests` | xUnit **40 项**（含 4 条端点安全守卫：匿名白名单反射校验，已做变异测试确认会失败） |
+| `tests/Dzjlb.Core.Tests` | xUnit **77 项** |
+| `tests/Dzjlb.Api.Tests` | xUnit **40 项**（含 4 条端点安全守卫：匿名白名单反射校验，已做变异测试确认会失败） |
 | `scripts/api-smoke.sh` | **39 项**接口冒烟，可用 `BASE_URL` / `SHARE_ROOT` 指向任意环境；支持令牌或账号口令凭据 |
 | `scripts/docker-verify.sh` | 容器形态验证：启动探测、冒烟、客户端路径、持久化、重建；**第 8 节验证鉴权开启形态** |
 | `tools/vue-static-check/` | 前端静态校验（见第七节）；`node.exe` 被禁下的替代手段 |
@@ -95,7 +95,7 @@ docker compose up -d --build
 
 ### 本地开发
 ```bash
-cd src/OfficeTool.Api && ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://127.0.0.1:5080
+cd src/Dzjlb.Api && ASPNETCORE_ENVIRONMENT=Development dotnet run --urls http://127.0.0.1:5080
 cd web && npm install && npm run dev     # http://127.0.0.1:5173
 ```
 
@@ -135,7 +135,7 @@ cd web && npm install && npm run dev     # http://127.0.0.1:5173
 | 18 「新建文档」独立成列、醒目按钮 | ✅ | `FilePanel.vue` | 
 | 19 新建文档后直接弹出「打开文件」 | ✅ | `FilePanel.createDocument` | 
 | 20 上传附件 + 提取规则（提取脚本待实现） | 🔶 **接口预留** | `AttachmentsController` / `AttachmentService` |
-| 21 桌面插件（托盘 + `officetool://` 协议） | ✅ | `src/OfficeTool.Desktop` |
+| 21 桌面插件（托盘 + `dzjlb://` 协议） | ✅ | `src/Dzjlb.Desktop` |
 | 22 右侧「提取规则列表」页签，路径同模板/文档 | ✅ | `RulePanel.vue`、`ExtractionRules/{项目}/{检项}` |
 | 23 建项目/检项时同步创建规则目录 | ✅ | `ProjectCatalogService.DirectoriesFor` |
 | 24 规则上传 + 备注栏网页直接修改 | ✅ | `RulesController`、`RuleNotes` 表 |
@@ -153,7 +153,7 @@ cd web && npm install && npm run dev     # http://127.0.0.1:5173
 | A3 模板复制支持**选择目标路径** | ✅ | `POST /api/templates/copy`、`CopyToDialog.vue`（`kind="template"`） |
 | A4 页面改版（贴合最终用户） | ✅ | 零依赖 hash 路由 + 登录页 + 按权限裁剪的工作台 + 6 个管理页 |
 
-设计决策、数据模型、API 清单与实施进度见 **`OfficeTool-改造设计-v1.md`**（本项目改造的唯一设计事实来源）。
+设计决策、数据模型、API 清单与实施进度见 **`Dzjlb-改造设计-v1.md`**（本项目改造的唯一设计事实来源）。
 
 ### 本轮新增：提取规则（第 22–26 项）
 
@@ -257,7 +257,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 
 | 检查项 | 结果 |
 |---|---|
-| 镜像构建 | ✅ `officetool:1.0.0`，磁盘占用 394MB / 内容 114MB |
+| 镜像构建 | ✅ `dzjlb:1.0.0`，磁盘占用 394MB / 内容 114MB |
 | 容器健康 | ✅ 3 秒就绪，`docker inspect` 状态 running |
 | 存储根探测 | ✅ 启动日志输出「模板根/数据根 校验通过（可读写）」 |
 | 接口冒烟 | ✅ 复用 39 项脚本，**39 / 39 通过** |
@@ -268,7 +268,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 
 浏览器实测（容器 `http://127.0.0.1:8080/`）：
 页面加载 ✅、树联动 ✅、打开文件弹窗显示 `\\NAS\OfficeDocs\Templates\QLS2409\SEC\...` ✅、
-协议链接 `officetool://open?path=%5C%5CNAS%5C...` ✅、**控制台 0 错误 / 0 条日志** ✅
+协议链接 `dzjlb://open?path=%5C%5CNAS%5C...` ✅、**控制台 0 错误 / 0 条日志** ✅
 
 ### 构建过程中修正的三个部署可用性问题
 1. **基础镜像拉取**：`mcr.microsoft.com` 在国内约 100KB/s（预计 85 分钟）。
@@ -345,7 +345,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 > **为什么走 REST API 而不是 git**：本机工作副本从 zip 解压而来没有 `.git`；且企业环境禁用了
 > git 的 https remote helper（`remote helper 'https' aborted session`）。推送工具在仓库外：
 > `_push/gh_push.py`（`GH_TOKEN=… python _push/gh_push.py --apply`），详见
-> `OfficeTool-改造设计-v1.md` 第 11 节「推送流程」。
+> `Dzjlb-改造设计-v1.md` 第 11 节「推送流程」。
 >
 > **推送前侦察**（对远端 tree 逐文件比对 blob SHA）：远端 HEAD `1747a87d67a1`（`2026-09-13`）、
 > 103 个 blob；本地 134 个文件；**新增 31 / 修改 32 / 未改动 71 / 远端独有 0**。
@@ -361,7 +361,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 
 ## 九、已知问题与待办
 
-1. **桌面插件本体**：见 `src/OfficeTool.Desktop`（WinForms 托盘 + `officetool://` 协议注册）。
+1. **桌面插件本体**：见 `src/Dzjlb.Desktop`（WinForms 托盘 + `dzjlb://` 协议注册）。
 2. **提取脚本未实现**：接口契约、参数校验、前端入口均已就绪，调用返回 501。
    启用只需改 `AttachmentsController.ExtractionAvailable` + 实现 `ExtractAsync`（见第六节）。
 3. **提取规则只有占位**：规则文件需要按业务实际格式上传（当前白名单较宽，
@@ -379,11 +379,11 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
    - **部署前务必设定** `Auth__*` 相关环境变量并阅读 `docs/deployment-synology.md` 第七节。
    - 已知限制见下方「待办」。
 6. **数据库升级已改为 EF Migrations**：
-   - 迁移在 `src/OfficeTool.Api/Data/Migrations/`
+   - 迁移在 `src/Dzjlb.Api/Data/Migrations/`
    - 启动走 `DatabaseInitializer`：空库 `Migrate()`；**旧 EnsureCreated 库自动 Baseline**
      （标记 `0001_InitialCreate` 已应用）后再跑增量；不再手写 `CREATE TABLE IF NOT EXISTS`
    - 改表结构必须新增迁移，勿改历史迁移文件
-   - 升级前仍建议备份 `officetool-state` 卷
+   - 升级前仍建议备份 `dzjlb-state` 卷
 7. **删除默认进回收站**（本轮）：模板/文档/附件/规则删除会移到 `{TrashRoot}/{Kind}/{yyyyMMdd}/`，
    库表 `TrashItems` 登记；API：`GET /api/trash`、`POST /api/trash/{id}/restore`、`DELETE /api/trash/{id}`。
    `TrashRoot` 默认与 Templates 同级 `_trash`，必须与业务根同一挂载卷。
@@ -407,7 +407,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 | 群晖实机未验证 | 与改造前一致，NAS 现场（共享文件夹 ACL、反向代理）仍是唯一未验证环节 |
 | 授权矩阵视图 | 当前权限管理页是「条目列表 + 筛选」，超管以外场景够用；批量配置（几十组 × 几十项目）需矩阵视图 |
 | 本地账户自助注册 | 当前不支持（首次部署由系统生成超管），是否需要待定 |
-| 端口/子路径部署 | 路由改用 hash 后挂在 `/officetool` 之类子路径下不会失效，但未实测 |
+| 端口/子路径部署 | 路由改用 hash 后挂在 `/dzjlb` 之类子路径下不会失效，但未实测 |
 
 ### 已知行为约定（非缺陷）
 - 同名模板重复上传 → 409，需先重命名或删除（不静默覆盖）。

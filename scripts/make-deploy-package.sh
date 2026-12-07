@@ -18,7 +18,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-OUT="${1:-/tmp/OfficeTool-deploy.zip}"
+OUT="${1:-/tmp/Dzjlb-deploy.zip}"
 WEB_DIST="prebuilt/webdist"
 PLUGIN_DIR="prebuilt/plugin"
 INCLUDE_STANDALONE="${PLUGIN_INCLUDE_STANDALONE:-0}"
@@ -40,7 +40,7 @@ include_standalone = sys.argv[4] == "1"
 
 # 1) 版本控制里的源码（天然排除 node_modules / bin / obj / 数据库 / 日志）
 archive = subprocess.run(
-    ["git", "archive", "--format=zip", "--prefix=officetool/", "HEAD"],
+    ["git", "archive", "--format=zip", "--prefix=dzjlb/", "HEAD"],
     capture_output=True, check=True,
 ).stdout
 src = zipfile.ZipFile(io.BytesIO(archive))
@@ -56,7 +56,7 @@ with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as dst:
     # 2) 预构建前端产物
     for path in sorted(web_dist.rglob("*")):
         if path.is_file():
-            dst.write(path, f"officetool/{web_dist}/{path.relative_to(web_dist)}")
+            dst.write(path, f"dzjlb/{web_dist}/{path.relative_to(web_dist)}")
             web_added += 1
 
     # 3) 桌面插件产物
@@ -67,7 +67,7 @@ with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as dst:
             if "standalone" in path.name and not include_standalone:
                 skipped.append(path.name)
                 continue
-            dst.write(path, f"officetool/{plugin_dir}/{path.name}")
+            dst.write(path, f"dzjlb/{plugin_dir}/{path.name}")
             plugin_added += 1
 
 print(f"源文件 {len(src.infolist())} 项 + 预构建前端 {web_added} 项 + 插件 {plugin_added} 项 → {out_path}")

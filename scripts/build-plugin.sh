@@ -6,8 +6,8 @@
 # 依赖的是 Microsoft.NET.Sdk.WindowsDesktop（见文件末尾说明）。
 #
 # 产出（均落在 prebuilt/plugin/）：
-#   1. OfficeToolPlugin.exe            框架依赖单文件，体积小；目标机需装 .NET 8 桌面运行时
-#   2. OfficeToolPlugin-standalone.exe 自包含单文件，体积大；无需任何前置依赖
+#   1. DzjlbPlugin.exe            框架依赖单文件，体积小；目标机需装 .NET 8 桌面运行时
+#   2. DzjlbPlugin-standalone.exe 自包含单文件，体积大；无需任何前置依赖
 #
 # 脚本是幂等的：可以反复执行，每次都会先清理旧产物再重新生成。
 #
@@ -16,13 +16,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 
-PROJECT="$REPO_ROOT/src/OfficeTool.Desktop/OfficeTool.Desktop.csproj"
+PROJECT="$REPO_ROOT/src/Dzjlb.Desktop/Dzjlb.Desktop.csproj"
 OUT_DIR="$REPO_ROOT/prebuilt/plugin"
 STAGE_FDD="$OUT_DIR/.stage-fdd"
 STAGE_SCD="$OUT_DIR/.stage-scd"
 
-FDD_NAME="OfficeToolPlugin.exe"
-SCD_NAME="OfficeToolPlugin-standalone.exe"
+FDD_NAME="DzjlbPlugin.exe"
+SCD_NAME="DzjlbPlugin-standalone.exe"
 
 log() { printf '\n[build-plugin] %s\n' "$*"; }
 fail() { printf '\n[build-plugin] 错误：%s\n' "$*" >&2; exit 1; }
@@ -55,11 +55,11 @@ dotnet publish "$PROJECT" -c Release -o "$STAGE_SCD" \
     -p:DebugType=none
 
 log "③ 收集产物……"
-[ -f "$STAGE_FDD/OfficeToolPlugin.exe" ] || fail "框架依赖发布没有产出 OfficeToolPlugin.exe"
-[ -f "$STAGE_SCD/OfficeToolPlugin.exe" ] || fail "自包含发布没有产出 OfficeToolPlugin.exe"
+[ -f "$STAGE_FDD/DzjlbPlugin.exe" ] || fail "框架依赖发布没有产出 DzjlbPlugin.exe"
+[ -f "$STAGE_SCD/DzjlbPlugin.exe" ] || fail "自包含发布没有产出 DzjlbPlugin.exe"
 
-install -m 0755 "$STAGE_FDD/OfficeToolPlugin.exe" "$OUT_DIR/$FDD_NAME"
-install -m 0755 "$STAGE_SCD/OfficeToolPlugin.exe" "$OUT_DIR/$SCD_NAME"
+install -m 0755 "$STAGE_FDD/DzjlbPlugin.exe" "$OUT_DIR/$FDD_NAME"
+install -m 0755 "$STAGE_SCD/DzjlbPlugin.exe" "$OUT_DIR/$SCD_NAME"
 
 rm -rf "$STAGE_FDD" "$STAGE_SCD"
 

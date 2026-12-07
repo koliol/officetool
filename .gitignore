@@ -10,7 +10,7 @@ web/dist/
 .vite/
 
 ## 前端构建产物（由 npm run build 生成到后端 wwwroot，不入库）
-src/OfficeTool.Api/wwwroot/
+src/Dzjlb.Api/wwwroot/
 
 ## 预构建前端产物：随部署包分发，不入库
 prebuilt/webdist/
@@ -25,8 +25,8 @@ prebuilt/plugin/.stage-*/
 *.db-shm
 *.db-wal
 logs/
-officetool.db*
-officetool-share/
+dzjlb.db*
+dzjlb-share/
 
 ## 部署时本地生成
 .env

@@ -22,7 +22,7 @@ export default defineConfig({
   },
   build: {
     // 直接产出到后端 wwwroot，单机部署时无需额外配置站点
-    outDir: '../src/OfficeTool.Api/wwwroot',
+    outDir: '../src/Dzjlb.Api/wwwroot',
     emptyOutDir: true,
   },
 })

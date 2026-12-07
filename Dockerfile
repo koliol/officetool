@@ -55,16 +55,16 @@ WORKDIR /src
 # 构建时传入镜像即可，例如 compose 里 NUGET_SOURCE=https://repo.huaweicloud.com/repository/nuget/v3/index.json
 ARG NUGET_SOURCE=https://api.nuget.org/v3/index.json
 
-COPY src/OfficeTool.Core/OfficeTool.Core.csproj src/OfficeTool.Core/
-COPY src/OfficeTool.Api/OfficeTool.Api.csproj src/OfficeTool.Api/
-RUN dotnet restore src/OfficeTool.Api/OfficeTool.Api.csproj --source "${NUGET_SOURCE}"
+COPY src/Dzjlb.Core/Dzjlb.Core.csproj src/Dzjlb.Core/
+COPY src/Dzjlb.Api/Dzjlb.Api.csproj src/Dzjlb.Api/
+RUN dotnet restore src/Dzjlb.Api/Dzjlb.Api.csproj --source "${NUGET_SOURCE}"
 
 COPY src/ src/
 
 # 把前端产物放进 wwwroot，实现前后端同源单容器
-COPY --from=web-build /src/webdist/ src/OfficeTool.Api/wwwroot/
+COPY --from=web-build /src/webdist/ src/Dzjlb.Api/wwwroot/
 
-RUN dotnet publish src/OfficeTool.Api/OfficeTool.Api.csproj \
+RUN dotnet publish src/Dzjlb.Api/Dzjlb.Api.csproj \
         -c Release \
         -o /app/publish \
         /p:UseAppHost=false

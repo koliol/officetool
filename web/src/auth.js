@@ -53,7 +53,7 @@ export function scopeKey(project, check) {
 }
 
 /** 本项目内「上一轮域认证是否已尝试过」。用于在登录页解释失败原因，避免跳转死循环。 */
-const SSO_TRIED_KEY = 'officetool.ssoTried'
+const SSO_TRIED_KEY = 'dzjlb.ssoTried'
 
 /**
  * 清空「上一个账号留下的工作区」。

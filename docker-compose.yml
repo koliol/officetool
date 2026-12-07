@@ -10,7 +10,7 @@
 # 同一份数据，两个视角，分别由 Storage__TemplatesRoot 与 Storage__ClientTemplatesRoot 描述。
 
 services:
-  officetool:
+  dzjlb:
     build:
       context: .
       dockerfile: Dockerfile
@@ -25,8 +25,8 @@ services:
         # NuGet 源。国内 NAS 上 nuget.org 常不可达（dotnet restore 报 NU1301），
         # 填镜像即可：https://repo.huaweicloud.com/repository/nuget/v3/index.json
         NUGET_SOURCE: "${NUGET_SOURCE:-https://api.nuget.org/v3/index.json}"
-    image: officetool:1.0.0
-    container_name: officetool
+    image: dzjlb:1.0.0
+    container_name: dzjlb
 
     restart: unless-stopped
 
@@ -79,12 +79,12 @@ services:
       Storage__ClientRecordsRoot: '\\${NAS_HOST:-NAS}\${SHARE_NAME:-OfficeDocs}\Records'
 
       # 桌面插件安装包地址（可留空，界面会隐藏下载入口）
-      DesktopPlugin__DownloadUrl: '\\${NAS_HOST:-NAS}\${SHARE_NAME:-OfficeDocs}\plugin\OfficeToolPlugin.exe'
+      DesktopPlugin__DownloadUrl: '\\${NAS_HOST:-NAS}\${SHARE_NAME:-OfficeDocs}\plugin\DzjlbPlugin.exe'
 
       # ── 鉴权与授权 ────────────────────────────────────────────────
       #
       # 默认开启。首次启动会自动建一个本地超管，初始密码只在容器日志里出现一次：
-      #   docker compose logs officetool | grep 初始密码
+      #   docker compose logs dzjlb | grep 初始密码
       # 取出后登录（用户名见 AUTH_BOOTSTRAP_ADMIN），改密，然后去「用户组 / 授权配置」授权。
       #
       # 想先关掉鉴权把功能跑通，把 AUTH_ENABLED 设为 false。
@@ -116,17 +116,17 @@ services:
       - "${SHARE_PATH:-/volume1/OfficeDocs}:/data"
 
       # ② 应用状态（SQLite 数据库）—— 必须持久化，否则重建容器会丢项目/模板记录
-      - officetool-state:/app/state
+      - dzjlb-state:/app/state
 
       # ③ Data Protection 密钥环 —— 必须持久化，否则重建容器后无法解密已加密的凭据
-      - officetool-keys:/app/keys
+      - dzjlb-keys:/app/keys
 
       # ④ 日志
       #    刻意用命名卷而非 bind mount：bind mount 要求宿主机目录先存在，
       #    否则容器起不来。命名卷由 Docker 自动创建，没有这个坑。
-      #    看日志：docker compose logs -f officetool
+      #    看日志：docker compose logs -f dzjlb
       #    （应用同时输出到 stdout，由 Docker 日志驱动保留）
-      - officetool-logs:/app/logs
+      - dzjlb-logs:/app/logs
 
     # 健康检查由镜像内置（用 bash /dev/tcp 实现，不依赖 curl），
     # 这里刻意不再重复定义 —— 重复写容易出现「镜像里没有的工具」这种不一致。
@@ -139,9 +139,9 @@ services:
         max-file: "3"
 
 volumes:
-  officetool-state:
-    name: officetool-state
-  officetool-keys:
-    name: officetool-keys
-  officetool-logs:
-    name: officetool-logs
+  dzjlb-state:
+    name: dzjlb-state
+  dzjlb-keys:
+    name: dzjlb-keys
+  dzjlb-logs:
+    name: dzjlb-logs

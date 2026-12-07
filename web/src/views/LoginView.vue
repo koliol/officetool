@@ -86,7 +86,7 @@ async function retryDetect() {
       <div class="login-head">
         <span class="brand-mark login-mark">OT</span>
         <div>
-          <div class="login-title">Office 文档管理工具</div>
+          <div class="login-title">DZJLB 检验记录（ELN）</div>
           <div class="login-sub">模板与文档的统一管理入口</div>
         </div>
       </div>

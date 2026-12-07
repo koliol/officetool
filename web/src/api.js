@@ -76,7 +76,7 @@ client.interceptors.response.use(
     // 这里广播一次，由 App.vue 立刻弹出改密窗口 —— 否则用户只会看到
     // 一连串"操作失败"，不知道为什么什么都不让做。
     if (error.code === 'must_change_password') {
-      window.dispatchEvent(new CustomEvent('officetool:must-change-password'))
+      window.dispatchEvent(new CustomEvent('dzjlb:must-change-password'))
     }
 
     // 认证接口自身的 401 是**预期结果**（还没登录 / 会话来路不明），由调用方处理。
