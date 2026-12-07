@@ -120,8 +120,12 @@ function numericColumnKeys() {
 }
 
 function numbersOf(columnKey) {
+  // 空格子不能当 0：Number('') === 0 会让平均值在没填数据时显示 0，
+  // 看上去像系统替用户算了一个值，比留空危险得多。
   return rows.value
-    .map((row) => Number(row[columnKey]))
+    .map((row) => row[columnKey])
+    .filter((value) => value !== '' && value !== null && value !== undefined && value !== false)
+    .map((value) => Number(value))
     .filter((value) => Number.isFinite(value))
 }
 
