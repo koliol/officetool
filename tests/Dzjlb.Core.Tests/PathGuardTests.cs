@@ -130,8 +130,8 @@ public class ReparsePointGuardTests
         {
             // 先摘链接再删目录：Directory.Delete(recursive) 会试图穿过 junction，
             // 对指向受限位置的链接报 AccessDenied，反而把清理搞挂
-            try { Directory.Delete(link, recursive: false); } catch (IOException) { }
-            try { Directory.Delete(innerLink, recursive: false); } catch (IOException) { }
+            try { if (link is not null) Directory.Delete(link, recursive: false); } catch (IOException) { }
+            try { if (innerLink is not null) Directory.Delete(innerLink, recursive: false); } catch (IOException) { }
             try { Directory.Delete(root, recursive: true); } catch (IOException) { }
             try { Directory.Delete(outside, recursive: true); } catch (IOException) { }
         }

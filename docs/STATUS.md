@@ -76,8 +76,10 @@
 ### 测试与脚本
 | 路径 | 说明 |
 |---|---|
-| `tests/Dzjlb.Core.Tests` | xUnit **77 项** |
-| `tests/Dzjlb.Api.Tests` | xUnit **40 项**（含 4 条端点安全守卫：匿名白名单反射校验，已做变异测试确认会失败） |
+| `tests/Dzjlb.Core.Tests` | xUnit **80 项**（领域逻辑） |
+| `tests/Dzjlb.Api.Tests` | xUnit **129 项**（含 4 条端点安全守卫：匿名白名单反射校验，已做变异测试确认会失败） |
+| `tests/Dzjlb.Desktop.Core.Tests` | xUnit **76 项**（协议 URI / 命令行 / 注册表命令）；2026-12-07 前不在解决方案内，从未被执行 |
+| `.github/workflows/ci.yml` | CI：后端 restore/build/test 全解决方案 + 前端 `npm ci && npm run build` |
 | `scripts/api-smoke.sh` | **39 项**接口冒烟，可用 `BASE_URL` / `SHARE_ROOT` 指向任意环境；支持令牌或账号口令凭据 |
 | `scripts/docker-verify.sh` | 容器形态验证：启动探测、冒烟、客户端路径、持久化、重建；**第 8 节验证鉴权开启形态** |
 | `tools/vue-static-check/` | 前端静态校验（见第七节）；`node.exe` 被禁下的替代手段 |
@@ -362,8 +364,9 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 ## 九、已知问题与待办
 
 1. **桌面插件本体**：见 `src/Dzjlb.Desktop`（WinForms 托盘 + `dzjlb://` 协议注册）。
-2. **提取脚本未实现**：接口契约、参数校验、前端入口均已就绪，调用返回 501。
-   启用只需改 `AttachmentsController.ExtractionAvailable` + 实现 `ExtractAsync`（见第六节）。
+2. **旧附件线提取接口仍返回 501**（`AttachmentsController.ExtractionAvailable = false`）：
+   这是 ELN 之前的遗留通道，**不是未完成功能**——ELN 主线提取走
+   `ExtractionService` / `/api/form-records/*`，已可用。旧接口保持 501 是刻意行为。
 3. **提取规则只有占位**：规则文件需要按业务实际格式上传（当前白名单较宽，
    可用 `Upload:RuleExtensions` 收窄）；`Extraction:Rules` 配置数组已废弃。
 4. **群晖实机未验证**：按 `docs/deployment-synology.md` 执行，权限（PUID/ACL/附加组）是主要变数。
@@ -401,7 +404,7 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 
 | 项 | 说明 |
 |---|---|
-| 前端未经真实构建 | `node.exe` 被禁，只做了静态校验。**交付前应在能装 node 的机器上 `npm ci && npm run build`** |
+| 前端真实构建 | 2026-12-07 起由 CI 覆盖（`npm ci && npm run build`）。本地仍不可构建：终端加密驱动会把 node 写出的文件落盘加密，esbuild 读到密文后空转，见第十节 |
 | Negotiate SSO 未实机验证 | 需域环境 + keytab + FQDN 访问，本地无法验证；已保留表单登录兜底 |
 | `MustChangePassword` 仅为提示，未强制 | 本地账号初始密码由管理员转述，中途可能被第三方看到；**有意不强制**——强制改密需白名单放行 `change-password` 等端点，一旦有误会把账号彻底锁死，内网工具收益不抵风险 |
 | 群晖实机未验证 | 与改造前一致，NAS 现场（共享文件夹 ACL、反向代理）仍是唯一未验证环节 |
@@ -446,3 +449,39 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 - 中文 PDF 的抽取质量取决于仪器导出时的字体嵌入（ToUnicode）；未拿到真实样本前，以「解析结果人工确认」兜底；
 - 规则正则面向常见仪器版式，新版式需要新增/调整 tableRows 模式（改 BuiltInContent 后版本 +1）；
 - 迁移为手写（脚手架对序号式 ID 报错），ModelSnapshot 未同步，恢复脚手架前需先对齐（见 0005 文件头注释）。
+
+---
+
+## 十、工程基线（2026-12-07）
+
+本轮不动业务逻辑，只把「能不能被验证」这件事补上。
+
+### 10.1 测试基线
+
+`dotnet test Dzjlb.sln` → **285 项全绿**：Core 80 + Api 129 + Desktop.Core 76。
+
+此前文档写的 189 / 77 / 40 全部过期；Desktop.Core 的 76 项从未被执行，
+因为那三个项目根本不在 `Dzjlb.sln` 里（现已纳入，见 10.2）。
+
+### 10.2 解决方案范围
+
+`Dzjlb.Desktop`、`Dzjlb.Desktop.Core`、`Dzjlb.Desktop.Core.Tests` 已加入
+`Dzjlb.sln`。原始设计是「刻意不加，以免拖慢解决方案构建」，代价是桌面插件的
+编译错误只能等 `scripts/build-plugin.sh` 打到才暴露。实测加入后解决方案构建耗时
+约 +15s（self-contained win-x64），判定为值得。
+
+### 10.3 本地前端不可构建（环境约束，非代码缺陷）
+
+某终端侧的文档加密驱动（文件头 `87 7D 1C .. 90 55 69 00`、尾标 `UPR$`）会把
+`node.exe` 写出的文件**落盘即加密**，整个 `node_modules` 读回来都是密文。
+表现：`vite build` 卡在 `transforming...`，esbuild 进程 CPU 空转但不报错。
+同一台机器上 bash 重定向与编辑器写入是明文，`dotnet` 构建正常，因此这不是仓库问题。
+
+结论：**前端只能靠 CI 或另一台机器验证**，`tools/vue-static-check/` 是本机唯一可用的兜底。
+
+### 10.4 行尾
+
+历史 blob 里有 CRLF（0003 迁移、ModelSnapshot、6 个 .py），与 `.gitattributes`
+声明的 `eol=lf` 冲突，导致任何一次克隆都「刚检出就 9 个 modified」。
+已补 `* text=auto eol=lf`、覆盖 `.cs/.csproj/.vue/.yml` 等漏项、对全库 renormalize，
+并加 `.editorconfig` 对齐编辑器侧。

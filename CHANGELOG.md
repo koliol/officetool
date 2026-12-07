@@ -5,6 +5,35 @@
 
 ---
 
+## [Unreleased]
+
+本轮不动业务逻辑，只补「能不能被验证」这件事。
+
+### 工程
+
+- **新增 CI**（`.github/workflows/ci.yml`）：每次推送跑后端 restore / build / test
+  全解决方案，并在干净 node 环境真实构建前端（`npm ci && npm run build`，产出
+  `wwwroot` 制品）。此前仓库零 CI，前端从未在真实 node 环境构建过。
+- **桌面三项目纳入解决方案**：`Dzjlb.Desktop` / `Dzjlb.Desktop.Core` /
+  `Dzjlb.Desktop.Core.Tests` 此前不在 `Dzjlb.sln` 内，`dotnet build` 与 `dotnet test`
+  都看不见它们——桌面插件的编译错误要等 `scripts/build-plugin.sh` 打到才暴露，
+  其中 **76 项单元测试从未执行**。测试基线由 209 项升至 **285 项**（Core 80 +
+  Api 129 + Desktop.Core 76）。代价是解决方案构建多带一个 self-contained win-x64
+  项目（实测约 +15s），已在该 csproj 注释中写明。
+- **行尾规范化**：历史 blob 里 0003 迁移、`ModelSnapshot` 与 6 个 `.py` 是 CRLF，
+  与 `.gitattributes` 的 `eol=lf` 冲突，导致任何一次克隆都「刚检出就 9 个 modified」。
+  补 `* text=auto eol=lf` 与 `.cs/.csproj/.props/.vue/.yml` 等漏项后全库 renormalize。
+- 新增 `.editorconfig`，编辑器侧与仓库侧口径一致。
+- 修 `PathGuardTests` 两处 `CS8604` 可空引用告警，Release 构建零告警。
+
+### 文档
+
+- `README` / `docs/STATUS.md` 的测试数（189 → 285）、迁移范围（0001–0006 →
+  0001–0007）与过期待办同步；新增「十、工程基线」记录本地环境约束：
+  终端侧文档加密驱动会把 `node.exe` 写出的文件落盘加密，导致本机无法构建前端。
+
+---
+
 ## [1.0.0] - 2026-12-07
 
 首个 DZJLB 正式版本：产品形态从「模板文件管理」转为 **ELN（电子实验记录）**。

@@ -81,9 +81,13 @@ cd web && npm install && npm run dev      # → http://127.0.0.1:5173
 ## 测试
 
 ```bash
-dotnet test                       # 189 项单元/集成测试
+dotnet test                       # 285 项单元/集成测试（Core 80 + Api 129 + Desktop.Core 76）
 bash scripts/api-smoke.sh         # 接口冒烟（需后端在 5080 运行）
 ```
+
+CI 见 `.github/workflows/ci.yml`：每次推送跑后端全量测试，并在干净 node 环境里
+真实构建前端（本地终端若装有文档加密驱动，`npm run build` 会因 node 写出的文件
+被落盘加密而卡死，属环境约束）。
 
 ## 两个「视角」——部署前必读
 
@@ -112,7 +116,7 @@ src/Dzjlb.Api/      ASP.NET Core 8 Web API
                          projects / templates / documents / attachments / auth / admin / system
   Services/              FormTemplateService / FormRecordService / ExtractionService /
                          ExtractionRuleAdminService / BuiltInContentSeeder / 编目 / 审计
-  Data/                  EF Core 上下文 + 迁移（0001–0006）
+  Data/                  EF Core 上下文 + 迁移（0001–0007）
   Middleware/            统一异常 → 语义化状态码；强制首次改密；上传体积统一
 tests/                   单元/集成测试
 web/                     Vue 3 + Element Plus 前端（记录中心 / 模板库 / 设计器 / 填写页 / 规则管理）
