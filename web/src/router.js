@@ -101,7 +101,7 @@ function apply() {
   current.notFound = !match
   current.version += 1
 
-  document.title = match ? `${target.title} · DZJLB 检验记录` : 'DZJLB 检验记录（ELN）'
+  document.title = match ? `${target.title} · DZJLB 检验记录` : 'DZJLB 检验记录'
 }
 
 /**

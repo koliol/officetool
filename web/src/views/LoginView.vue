@@ -86,7 +86,7 @@ async function retryDetect() {
       <div class="login-head">
         <span class="brand-mark login-mark">DZ</span>
         <div>
-          <div class="login-title">DZJLB 检验记录（ELN）</div>
+          <div class="login-title">DZJLB 检验记录</div>
           <div class="login-sub">在线模板 · 检验记录 · PDF 提取</div>
         </div>
       </div>

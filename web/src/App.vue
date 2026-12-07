@@ -214,7 +214,7 @@ watch(
     <header class="app-header">
       <div class="brand">
         <span class="brand-mark">DZ</span>
-        <span>DZJLB 检验记录（ELN）</span>
+        <span>DZJLB 检验记录</span>
       </div>
 
       <!--
