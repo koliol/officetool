@@ -14,6 +14,9 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      # 用宿主机网络构建：容器内的默认 DNS/出口在很多内网环境里解析不了
+      # 镜像源（实测群晖上宿主 curl 200、容器内却 NU1301）。宿主机能通就行。
+      network: host
       args:
         # 国内网络必改：npm 官方源在国内 NAS 上会超时崩溃
         #   NPM_REGISTRY=https://registry.npmmirror.com
