@@ -36,7 +36,8 @@ public static class RecordDataValidator
             return ["记录内容必须是 JSON 对象。"];
         }
 
-        foreach (var field in schema.Sections.SelectMany(s => s.Fields))
+        // 分组容器本身不存值，真正要校验的是它的子字段（摊平后 key 仍在顶层）
+        foreach (var field in FormDefinition.Flatten(schema.Sections.SelectMany(s => s.Fields)))
         {
             var present = data.TryGetProperty(field.Key, out var value) && IsMeaningful(value);
 

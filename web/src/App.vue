@@ -27,29 +27,32 @@ const initError = ref('')
 const passwordDialog = ref(false)
 
 /**
- * 导航项按权限过滤 —— 这就是「按角色切视图」的落点。
- *
- * 刻意不引入「角色」这一层概念：系统里只有「权限等级」，菜单是否出现
- * 由等级推导。多一层角色映射只会带来「角色与权限不一致」这类难查的问题。
+ * 顶栏分三层（参照 v1.3.5）：
+ *   一级 = 日常入口（记录中心 / 模板库 / 历史文件 / 回收站），胶囊式标签；
+ *   二级 = 「管理」下拉（用户/组/授权/规则）—— 管理员才出现，低频不占位；
+ *   三级 = 账号菜单（访问令牌 / 修改密码 / 退出登录）。
+ * 依据是点击频次：越底层越不该占固定位置。
  */
-const navItems = computed(() => {
-  const items = [
+const primaryNav = computed(() =>
+  [
     { path: '/', label: '记录中心' },
     { path: '/templates', label: '模板库' },
     { path: '/legacy-files', label: '历史文件' },
     { path: '/trash', label: '回收站', visible: auth.canAnyManage },
+  ].filter((item) => item.visible !== false),
+)
 
-    // 令牌是「没有浏览器登录态时」的身份通道：鉴权关闭时既不需要、接口也不可用，
-    // 留着只会让人点进去看到 401。管理三页同理 —— 那个形态下没有「用户」这个概念。
-    { path: '/me/tokens', label: '访问令牌', visible: auth.authEnabled },
-    { path: '/admin/users', label: '用户管理', visible: auth.authEnabled && auth.canAdmin },
-    { path: '/admin/groups', label: '用户组', visible: auth.authEnabled && auth.canAdmin },
-    { path: '/admin/acl', label: '授权配置', visible: auth.authEnabled && auth.canAdmin },
-    { path: '/admin/rules', label: '提取规则', visible: auth.authEnabled && auth.canAdmin },
-  ]
+const adminNav = computed(() =>
+  [
+    { path: '/admin/users', label: '用户管理' },
+    { path: '/admin/groups', label: '用户组' },
+    { path: '/admin/acl', label: '授权配置' },
+    { path: '/admin/rules', label: '提取规则' },
+  ].filter(() => auth.authEnabled && auth.canAdmin),
+)
 
-  return items.filter((item) => item.visible !== false)
-})
+/** 当前在管理页时，给「管理」按钮加激活态 —— 否则点进去看不出自己在哪 */
+const inAdmin = computed(() => adminNav.value.some((item) => item.path === view.value))
 
 const view = computed(() => current.path)
 
@@ -220,7 +223,7 @@ watch(
       -->
       <nav class="app-nav">
         <a
-          v-for="item in navItems"
+          v-for="item in primaryNav"
           :key="item.path"
           class="nav-item"
           :class="{ 'is-active': view === item.path }"
@@ -231,8 +234,41 @@ watch(
       </nav>
 
       <div class="header-right">
+        <!-- 全局搜索：只在记录中心有意义，其它页面没有可筛的列表 -->
+        <el-input
+          v-if="view === '/'"
+          :model-value="store.keyword"
+          class="header-search"
+          placeholder="搜索记录号 / 标题 / 模板"
+          clearable
+          @update:model-value="store.setKeyword"
+        >
+          <template #prefix>
+            <el-icon><Search /></el-icon>
+          </template>
+        </el-input>
+
         <span v-if="!auth.authEnabled" class="header-flag is-warn">鉴权未启用</span>
-        <span v-else-if="auth.isAd" class="header-flag">域账户</span>
+
+        <el-dropdown v-if="adminNav.length" trigger="click">
+          <span class="header-menu" :class="{ 'is-active': inAdmin }">
+            <el-icon><Setting /></el-icon>
+            管理
+            <el-icon><ArrowDown /></el-icon>
+          </span>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item
+                v-for="item in adminNav"
+                :key="item.path"
+                :disabled="view === item.path"
+                @click="navigate(item.path)"
+              >
+                {{ item.label }}
+              </el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
 
         <el-dropdown trigger="click">
           <span class="user-chip">
@@ -245,9 +281,13 @@ watch(
               <el-dropdown-item disabled>
                 {{ auth.userName || '匿名' }}
                 <template v-if="auth.isSystemAdmin">（超级管理员）</template>
+                <template v-else-if="auth.isAd">（域账户）</template>
               </el-dropdown-item>
-              <el-dropdown-item divided @click="passwordDialog = true">修改密码</el-dropdown-item>
-              <el-dropdown-item @click="auth.logout()">退出登录</el-dropdown-item>
+              <el-dropdown-item v-if="auth.authEnabled" divided @click="navigate('/me/tokens')">
+                访问令牌
+              </el-dropdown-item>
+              <el-dropdown-item @click="passwordDialog = true">修改密码</el-dropdown-item>
+              <el-dropdown-item divided @click="auth.logout()">退出登录</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -377,6 +417,43 @@ watch(
   outline: none;
   padding: 6px 10px;
   border-radius: 6px;
+}
+
+.header-menu {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #cbd5e1;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  outline: none;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+
+.header-menu:hover,
+.header-menu.is-active {
+  color: #fff;
+  background: var(--ot-ink-2);
+}
+
+.header-search {
+  width: 230px;
+}
+
+.header-search :deep(.el-input__wrapper) {
+  background: var(--ot-ink-2);
+  box-shadow: none;
+  border: 1px solid #33506e;
+}
+
+.header-search :deep(.el-input__inner) {
+  color: #e2e8f0;
+}
+
+.header-search :deep(.el-input__inner::placeholder) {
+  color: #7f9ab5;
 }
 
 .user-chip:hover {

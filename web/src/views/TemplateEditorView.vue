@@ -24,7 +24,7 @@ const sections = ref([])
 const version = ref(1)
 const builtIn = ref(false)
 
-const selected = reactive({ sectionIndex: -1, fieldIndex: -1 })
+const selected = reactive({ sectionIndex: -1, fieldIndex: -1, childIndex: -1 })
 const saving = ref(false)
 const loading = ref(false)
 const showPreview = ref(true)
@@ -39,6 +39,7 @@ const FIELD_TYPES = [
   { value: 'select', label: '下拉选择' },
   { value: 'checkbox', label: '勾选' },
   { value: 'table', label: '表格' },
+  { value: 'group', label: '分组（容器，可放子控件）' },
 ]
 
 const COLUMN_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox']
@@ -46,9 +47,21 @@ const COLUMN_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox'
 const schema = computed(() => ({ sections: sections.value.map((s) => ({ ...s })) }))
 
 const currentSection = computed(() => sections.value[selected.sectionIndex] ?? null)
-const currentField = computed(() =>
-  currentSection.value ? (currentSection.value.fields[selected.fieldIndex] ?? null) : null,
-)
+
+/** 当前选中的「分组字段」（选了子字段时它才是父级；否则与 currentField 相同） */
+const currentGroup = computed(() => {
+  const field = currentSection.value?.fields[selected.fieldIndex] ?? null
+  return field?.type === 'group' ? field : null
+})
+
+const currentField = computed(() => {
+  const group = currentGroup.value
+  if (!group) {
+    return currentSection.value?.fields[selected.fieldIndex] ?? null
+  }
+
+  return selected.childIndex >= 0 ? (group.fields?.[selected.childIndex] ?? null) : group
+})
 
 async function load() {
   if (!isEdit.value) {
@@ -82,11 +95,24 @@ async function load() {
 function selectSection(index) {
   selected.sectionIndex = index
   selected.fieldIndex = -1
+  selected.childIndex = -1
 }
 
 function selectField(sectionIndex, fieldIndex) {
   selected.sectionIndex = sectionIndex
   selected.fieldIndex = fieldIndex
+  selected.childIndex = -1
+}
+
+/** 选中分组里的某个子字段（-1 = 选分组本身） */
+function selectChild(childIndex) {
+  selected.childIndex = childIndex
+}
+
+/** 结构树里点分组子字段：先定位到分组，再定位子字段 */
+function pickChild(sectionIndex, fieldIndex, childIndex) {
+  selectField(sectionIndex, fieldIndex)
+  selected.childIndex = childIndex
 }
 
 function slugify(text, fallback) {
@@ -100,10 +126,18 @@ function slugify(text, fallback) {
 
 function uniqueKey(base, owner, keyName = 'key') {
   const taken = new Set()
+  const collect = (field) => {
+    taken.add(String(field.key).toLowerCase())
+    for (const child of field.fields ?? []) {
+      collect(child)
+    }
+  }
+
   if (owner === 'sections') {
     sections.value.forEach((s) => taken.add(s.key.toLowerCase()))
   } else {
-    sections.value.forEach((s) => s.fields.forEach((f) => taken.add(f.key.toLowerCase())))
+    // 字段 key 必须全模板唯一：分组里的子字段也在同一个命名空间
+    sections.value.forEach((s) => s.fields.forEach(collect))
   }
 
   let key = base
@@ -138,26 +172,33 @@ function moveSection(index, delta) {
 }
 
 function addField(section) {
-  const field = {
-    key: uniqueKey('field', 'fields'),
-    label: '新字段',
-    type: 'text',
-    required: false,
-    placeholder: '',
-    help: '',
-    options: [],
-    columns: [],
-    minRows: 0,
-    maxLength: 0,
-  }
+  const field = newField()
 
   section.fields.push(field)
   selectField(sections.value.indexOf(section), section.fields.length - 1)
 }
 
+/** 新建字段的默认形态（顶层与分组子字段共用，保证两边一致） */
+function newField(type = 'text', label = '新字段') {
+  return {
+    key: uniqueKey('field', 'fields'),
+    label,
+    type,
+    required: false,
+    placeholder: '',
+    help: '',
+    options: [],
+    columns: [],
+    fields: [],
+    minRows: 0,
+    maxLength: 0,
+  }
+}
+
 function removeField(section, index) {
   section.fields.splice(index, 1)
   selected.fieldIndex = -1
+  selected.childIndex = -1
 }
 
 function moveField(section, index, delta) {
@@ -168,6 +209,42 @@ function moveField(section, index, delta) {
   const [item] = section.fields.splice(index, 1)
   section.fields.splice(target, 0, item)
   selected.fieldIndex = target
+  selected.childIndex = -1
+}
+
+// ── 分组容器的子字段 ───────────────────────────────────────────────
+
+function addChildField() {
+  const group = currentGroup.value
+  if (!group) {
+    return
+  }
+
+  group.fields = group.fields ?? []
+  group.fields.push(newField('text', '新子字段'))
+  selected.childIndex = group.fields.length - 1
+}
+
+function removeChildField(index) {
+  const group = currentGroup.value
+  if (!group?.fields) {
+    return
+  }
+
+  group.fields.splice(index, 1)
+  selected.childIndex = group.fields.length === 0 ? -1 : Math.min(index, group.fields.length - 1)
+}
+
+function moveChildField(index, delta) {
+  const group = currentGroup.value
+  const target = index + delta
+  if (!group?.fields || target < 0 || target >= group.fields.length) {
+    return
+  }
+
+  const [item] = group.fields.splice(index, 1)
+  group.fields.splice(target, 0, item)
+  selected.childIndex = target
 }
 
 function onTypeChange(field, type) {
@@ -191,6 +268,12 @@ function onTypeChange(field, type) {
       { key: 'col2', label: '列二', type: 'number' },
     ]
     field.minRows = 1
+  }
+
+  // 分组容器：至少有个空的子字段数组，用户点「加子字段」即可
+  if (type === 'group') {
+    field.fields = Array.isArray(field.fields) ? field.fields : []
+    selected.childIndex = -1
   }
 }
 
@@ -229,6 +312,52 @@ function removeColumn(field, index) {
   field.columns.splice(index, 1)
 }
 
+/**
+ * 列类型切到「下拉」时必须给选项 —— 之前只有字段级下拉有选项编辑框，
+ * 列级下拉切过去是空 options，模板保存时被服务端以「列是下拉必须提供选项」拒绝，
+ * 用户却找不到输入选项的地方（这是实测反馈的 BUG）。
+ */
+function onColumnTypeChange(field, column, type) {
+  column.type = type
+
+  if (type === 'select' && (!Array.isArray(column.options) || column.options.length === 0)) {
+    column.options = ['选项一', '选项二']
+  }
+
+  syncColumnDraft(field, column)
+}
+
+// ── 表格列选项编辑（草稿模式，理由同字段选项）─────────────────────
+const columnDrafts = reactive({})
+
+function columnDraftKey(field, column) {
+  return `${field.key}:${column.key}`
+}
+
+function columnDraftOf(field, column) {
+  const key = columnDraftKey(field, column)
+  if (!(key in columnDrafts)) {
+    columnDrafts[key] = (column.options ?? []).join('\n')
+  }
+
+  return columnDrafts[key]
+}
+
+function setColumnDraft(field, column, value) {
+  columnDrafts[columnDraftKey(field, column)] = value
+}
+
+function syncColumnDraft(field, column) {
+  columnDrafts[columnDraftKey(field, column)] = (column.options ?? []).join('\n')
+}
+
+function commitColumnOptions(field, column) {
+  column.options = String(columnDraftOf(field, column))
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+}
+
 function clientValidate() {
   const errors = []
   const keys = new Set()
@@ -245,51 +374,85 @@ function clientValidate() {
     errors.push('至少需要一个分区。')
   }
 
-  for (const [si, section] of sections.value.entries()) {
-    if (!section.key.trim() || !section.title.trim()) {
-      errors.push(`分区 ${si + 1} 的 key / 标题不能为空。`)
+  const checkField = (field, where) => {
+    if (!field.key.trim() || !field.label.trim()) {
+      errors.push(`${where}的 key / 名称不能为空。`)
     }
 
-    for (const [fi, field] of section.fields.entries()) {
-      if (!field.key.trim() || !field.label.trim()) {
-        errors.push(`分区「${section.title}」第 ${fi + 1} 个字段的 key / 名称不能为空。`)
+    if (keys.has(field.key.toLowerCase())) {
+      errors.push(`字段 key 重复：${field.key}（必须全模板唯一）`)
+    }
+    keys.add(field.key.toLowerCase())
+
+    if (field.type === 'select' && (!field.options || field.options.length === 0)) {
+      errors.push(`字段「${field.label}」是下拉，必须配置选项。`)
+    }
+
+    if (field.type === 'group') {
+      if (!field.fields || field.fields.length === 0) {
+        errors.push(`分组「${field.label}」至少需要一个子字段。`)
       }
 
-      if (keys.has(field.key.toLowerCase())) {
-        errors.push(`字段 key 重复：${field.key}（必须全模板唯一）`)
+      for (const child of field.fields ?? []) {
+        checkField(child, `分组「${field.label}」的子字段`)
       }
-      keys.add(field.key.toLowerCase())
+    }
 
-      if (field.type === 'select' && (!field.options || field.options.length === 0)) {
-        errors.push(`字段「${field.label}」是下拉，必须配置选项。`)
-      }
+    if (field.type === 'table') {
+      if (!field.columns || field.columns.length === 0) {
+        errors.push(`字段「${field.label}」是表格，必须配置列。`)
+      } else {
+        const columnKeys = new Set()
+        for (const column of field.columns) {
+          if (columnKeys.has(column.key.toLowerCase())) {
+            errors.push(`字段「${field.label}」存在重复列 key：${column.key}`)
+          }
+          columnKeys.add(column.key.toLowerCase())
 
-      if (field.type === 'table') {
-        if (!field.columns || field.columns.length === 0) {
-          errors.push(`字段「${field.label}」是表格，必须配置列。`)
-        } else {
-          const columnKeys = new Set()
-          for (const column of field.columns) {
-            if (columnKeys.has(column.key.toLowerCase())) {
-              errors.push(`字段「${field.label}」存在重复列 key：${column.key}`)
-            }
-            columnKeys.add(column.key.toLowerCase())
-
-            if (column.type === 'select' && (!column.options || column.options.length === 0)) {
-              errors.push(`字段「${field.label}」的列「${column.label}」是下拉，必须配置选项。`)
-            }
+          if (column.type === 'select' && (!column.options || column.options.length === 0)) {
+            errors.push(`字段「${field.label}」的列「${column.label}」是下拉，必须配置选项。`)
           }
         }
       }
     }
   }
 
+  for (const [si, section] of sections.value.entries()) {
+    if (!section.key.trim() || !section.title.trim()) {
+      errors.push(`分区 ${si + 1} 的 key / 标题不能为空。`)
+    }
+
+    for (const [fi, field] of section.fields.entries()) {
+      checkField(field, `分区「${section.title}」第 ${fi + 1} 个字段`)
+    }
+  }
+
   return errors
+}
+
+/** 把所有表格列的选项草稿落账（保存前调用，避免用户没失焦就丢内容） */
+function commitAllColumnDrafts() {
+  const walk = (field) => {
+    if (field.type === 'table') {
+      for (const column of field.columns ?? []) {
+        if (column.type === 'select') {
+          commitColumnOptions(field, column)
+        }
+      }
+    }
+
+    for (const child of field.fields ?? []) {
+      walk(child)
+    }
+  }
+
+  sections.value.forEach((s) => s.fields.forEach(walk))
 }
 
 async function save() {
   // 选项草稿框可能还停着未失焦的输入，先落账再校验
   commitOptions()
+  commitAllColumnDrafts()
 
   const errors = clientValidate()
 
@@ -409,23 +572,73 @@ watch(templateId, load)
               </div>
 
               <div class="field-list">
-                <div
-                  v-for="(field, fi) in section.fields"
-                  :key="field.key"
-                  class="field-row"
-                  :class="{ 'is-selected': selected.sectionIndex === si && selected.fieldIndex === fi }"
-                  @click="selectField(si, fi)"
-                >
-                  <span class="field-type-chip">{{ field.type }}</span>
-                  <span class="field-label">{{ field.label }}</span>
-                  <span v-if="field.required" class="required">*</span>
-                  <span class="ot-mono ot-faint key-chip">{{ field.key }}</span>
-                  <span class="row-actions" @click.stop>
-                    <el-button link size="small" @click="moveField(section, fi, -1)">↑</el-button>
-                    <el-button link size="small" @click="moveField(section, fi, 1)">↓</el-button>
-                    <el-button link type="danger" size="small" @click="removeField(section, fi)">删</el-button>
-                  </span>
-                </div>
+                <!-- 用 template v-for 同时包住「字段行」和「分组的子字段列表」：
+                     子字段块必须在 v-for 作用域内，否则 field 会编译成 _ctx.field（undefined），
+                     整个设计器渲染直接崩掉（实测踩过）。 -->
+                <template v-for="(field, fi) in section.fields" :key="field.key">
+                  <div
+                    class="field-row"
+                    :class="{ 'is-selected': selected.sectionIndex === si && selected.fieldIndex === fi }"
+                    @click="selectField(si, fi)"
+                  >
+                    <span class="field-type-chip">{{ field.type }}</span>
+                    <span class="field-label">{{ field.label }}</span>
+                    <span v-if="field.required" class="required">*</span>
+                    <span class="ot-mono ot-faint key-chip">{{ field.key }}</span>
+                    <span v-if="field.type === 'group'" class="ot-faint key-chip">
+                      {{ (field.fields || []).length }} 子字段
+                    </span>
+                    <span class="row-actions" @click.stop>
+                      <el-button link size="small" @click="moveField(section, fi, -1)">↑</el-button>
+                      <el-button link size="small" @click="moveField(section, fi, 1)">↓</el-button>
+                      <el-button link type="danger" size="small" @click="removeField(section, fi)">删</el-button>
+                    </span>
+                  </div>
+
+                  <!-- 分组容器的子字段（缩进一层，可直接点选编辑） -->
+                  <div v-if="field.type === 'group'" class="child-list">
+                    <div
+                      v-for="(child, ci) in field.fields || []"
+                      :key="child.key"
+                      class="field-row child-row"
+                      :class="{
+                        'is-selected':
+                          selected.sectionIndex === si &&
+                          selected.fieldIndex === fi &&
+                          selected.childIndex === ci,
+                      }"
+                      @click.stop="pickChild(si, fi, ci)"
+                    >
+                      <span class="field-type-chip">{{ child.type }}</span>
+                      <span class="field-label">{{ child.label }}</span>
+                      <span v-if="child.required" class="required">*</span>
+                      <span class="ot-mono ot-faint key-chip">{{ child.key }}</span>
+                      <span class="row-actions" @click.stop>
+                        <el-button
+                          link
+                          size="small"
+                          @click="pickChild(si, fi, ci); moveChildField(ci, -1)"
+                        >↑</el-button>
+                        <el-button
+                          link
+                          size="small"
+                          @click="pickChild(si, fi, ci); moveChildField(ci, 1)"
+                        >↓</el-button>
+                        <el-button link type="danger" size="small" @click="removeChildField(ci)">删</el-button>
+                      </span>
+                    </div>
+
+                    <el-button
+                      size="small"
+                      text
+                      type="primary"
+                      class="add-field"
+                      @click.stop="selectField(si, fi); addChildField()"
+                    >
+                      + 加子字段
+                    </el-button>
+                  </div>
+                </template>
 
                 <el-button
                   size="small"
@@ -494,6 +707,38 @@ watch(templateId, load)
                 </el-form-item>
               </template>
 
+              <template v-if="currentField.type === 'group'">
+                <el-form-item label="子字段">
+                  <div class="child-editor">
+                    <p class="child-hint">
+                      分组只负责"把控件收成一簇"，子字段的值仍写在记录顶层；
+                      子字段可放文本、下拉、表格等，不能再嵌套分组。
+                    </p>
+
+                    <div
+                      v-for="(child, ci) in currentField.fields || []"
+                      :key="child.key"
+                      class="child-row"
+                      :class="{ 'is-selected': selected.childIndex === ci }"
+                      @click="selectChild(ci)"
+                    >
+                      <span class="field-type-chip">{{ child.type }}</span>
+                      <span class="child-label">{{ child.label }}</span>
+                      <span class="ot-mono ot-faint key-chip">{{ child.key }}</span>
+                      <span class="row-actions" @click.stop>
+                        <el-button link size="small" @click="selectChild(ci); moveChildField(ci, -1)">↑</el-button>
+                        <el-button link size="small" @click="selectChild(ci); moveChildField(ci, 1)">↓</el-button>
+                        <el-button link type="danger" size="small" @click="removeChildField(ci)">删</el-button>
+                      </span>
+                    </div>
+
+                    <el-button size="small" text type="primary" @click="addChildField">
+                      + 加子字段
+                    </el-button>
+                  </div>
+                </el-form-item>
+              </template>
+
               <template v-if="currentField.type === 'table'">
                 <el-form-item label="最小行数">
                   <el-input-number v-model="currentField.minRows" :min="0" :max="50" :controls="false" class="w-full" />
@@ -501,15 +746,37 @@ watch(templateId, load)
 
                 <el-form-item label="表格列">
                   <div class="column-editor">
-                    <div v-for="(column, ci) in currentField.columns" :key="ci" class="column-row">
-                      <el-input v-model="column.key" placeholder="key" size="small" class="col-key" />
-                      <el-input v-model="column.label" placeholder="列名" size="small" class="col-label" />
-                      <el-select v-model="column.type" size="small" class="col-type">
-                        <el-option v-for="t in COLUMN_TYPES" :key="t" :label="t" :value="t" />
-                      </el-select>
-                      <el-button link type="danger" size="small" @click="removeColumn(currentField, ci)">
-                        删
-                      </el-button>
+                    <div v-for="(column, ci) in currentField.columns" :key="ci" class="column-block">
+                      <div class="column-row">
+                        <el-input v-model="column.key" placeholder="key" size="small" class="col-key" />
+                        <el-input v-model="column.label" placeholder="列名" size="small" class="col-label" />
+                        <el-select
+                          :model-value="column.type"
+                          size="small"
+                          class="col-type"
+                          @update:model-value="(v) => onColumnTypeChange(currentField, column, v)"
+                        >
+                          <el-option v-for="t in COLUMN_TYPES" :key="t" :label="t" :value="t" />
+                        </el-select>
+                        <el-button link type="danger" size="small" @click="removeColumn(currentField, ci)">
+                          删
+                        </el-button>
+                      </div>
+
+                      <div v-if="column.type === 'select'" class="column-options">
+                        <el-input
+                          :model-value="columnDraftOf(currentField, column)"
+                          type="textarea"
+                          :rows="3"
+                          size="small"
+                          placeholder="每行一个选项；回车换行写下一项，允许空格"
+                          @update:model-value="(v) => setColumnDraft(currentField, column, v)"
+                          @blur="commitColumnOptions(currentField, column)"
+                        />
+                        <span class="field-hint">
+                          当前 {{ (column.options || []).length }} 个选项（失焦后生效）
+                        </span>
+                      </div>
                     </div>
                     <el-button size="small" text type="primary" @click="addColumn(currentField)">+ 加列</el-button>
                   </div>
@@ -718,5 +985,55 @@ watch(templateId, load)
   margin-left: 10px;
   font-size: 11.5px;
   color: var(--ot-text-faint);
+}
+
+/* 分组容器：结构树里的子字段缩进 + 属性面板里的子字段列表 */
+.child-list {
+  margin: 2px 0 6px 22px;
+  padding-left: 8px;
+  border-left: 2px solid var(--ot-primary-soft);
+}
+
+.child-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.child-row:hover {
+  background: var(--ot-surface-2);
+}
+
+.child-row.is-selected {
+  background: var(--ot-primary-soft);
+}
+
+.child-editor {
+  width: 100%;
+}
+
+.child-hint {
+  margin: 0 0 6px;
+  font-size: 11.5px;
+  line-height: 1.6;
+  color: var(--ot-text-faint);
+}
+
+.child-label {
+  font-size: 12.5px;
+  color: var(--ot-text);
+}
+
+.column-block {
+  margin-bottom: 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed var(--ot-border);
+}
+
+.column-options {
+  margin-top: 4px;
 }
 </style>

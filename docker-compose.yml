@@ -19,6 +19,9 @@ services:
         #   NPM_REGISTRY=https://registry.npmmirror.com
         # （构建已不再依赖 apt/Debian 源，因此无需 DEBIAN_MIRROR）
         NPM_REGISTRY: "${NPM_REGISTRY:-https://registry.npmjs.org}"
+        # NuGet 源。国内 NAS 上 nuget.org 常不可达（dotnet restore 报 NU1301），
+        # 填镜像即可：https://repo.huaweicloud.com/repository/nuget/v3/index.json
+        NUGET_SOURCE: "${NUGET_SOURCE:-https://api.nuget.org/v3/index.json}"
     image: officetool:1.0.0
     container_name: officetool
 

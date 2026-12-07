@@ -336,7 +336,9 @@ public sealed partial class FormTemplateService(
     private static int CountFields(string schemaJson)
     {
         var validation = FormSchema.Validate(schemaJson);
-        return validation.Schema?.Sections.Sum(s => s.Fields.Count) ?? 0;
+        return validation.Schema is null
+            ? 0
+            : FormDefinition.Flatten(validation.Schema.Sections.SelectMany(s => s.Fields)).Count();
     }
 
     private static FormTemplateDto ToDto(FormTemplate template)

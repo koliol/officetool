@@ -19,6 +19,23 @@ const form = reactive({ userName: '', password: '' })
 const busy = ref(false)
 const ssoHint = ref(false)
 
+/**
+ * 用 IP 访问时域登录签不出票 —— Kerberos 是**按主机名签票**的，
+ * SPN 绑定的是服务器的机器名，浏览器拿 IP 地址去协商，DC 直接拒绝。
+ * 与其让用户点完按钮收到一个没有内容的 401，不如先告诉他怎么改。
+ */
+const isIpAccess = /^(\d{1,3}\.){3}\d{1,3}$/.test(window.location.hostname) || window.location.hostname.includes(':')
+
+function loginSsoWarned() {
+  if (isIpAccess) {
+    ElMessage.warning(
+      `域登录需要按机器名访问（当前是 ${window.location.hostname}）。请改用 http://<服务器主机名>:${window.location.port || 80} 打开后再试。`,
+    )
+  }
+
+  loginSso()
+}
+
 onMounted(() => {
   // 上一轮点了「域账号登录」但没成功（多半是 DNS / keytab / 非域机器）
   ssoHint.value = auth.consumeSsoFailure()
@@ -95,12 +112,22 @@ async function retryDetect() {
       />
 
       <template v-if="auth.authEnabled">
+        <el-alert
+          v-if="isIpAccess"
+          type="info"
+          :closable="false"
+          show-icon
+          title="当前用 IP 地址访问，域登录签不出票"
+          description="域认证按服务器主机名签票。要用域账号免密登录，请改用 http://<服务器主机名> 访问；用 IP 时请走下方本地账户。"
+          style="margin-bottom: 12px"
+        />
+
         <el-button
           type="primary"
           size="large"
           class="sso-button"
           :loading="busy"
-          @click="loginSso"
+          @click="loginSsoWarned"
         >
           <el-icon><Lock /></el-icon>&nbsp;使用域账号登录（免密码）
         </el-button>

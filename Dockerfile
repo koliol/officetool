@@ -51,9 +51,13 @@ FROM mcr.microsoft.com/dotnet/sdk:8.0 AS api-build
 WORKDIR /src
 
 # 先还原依赖（同样利用缓存）
+# NUGET_SOURCE 默认官方源；国内/受限网络下 nuget.org 常连不上（NU1301），
+# 构建时传入镜像即可，例如 compose 里 NUGET_SOURCE=https://repo.huaweicloud.com/repository/nuget/v3/index.json
+ARG NUGET_SOURCE=https://api.nuget.org/v3/index.json
+
 COPY src/OfficeTool.Core/OfficeTool.Core.csproj src/OfficeTool.Core/
 COPY src/OfficeTool.Api/OfficeTool.Api.csproj src/OfficeTool.Api/
-RUN dotnet restore src/OfficeTool.Api/OfficeTool.Api.csproj
+RUN dotnet restore src/OfficeTool.Api/OfficeTool.Api.csproj --source "${NUGET_SOURCE}"
 
 COPY src/ src/
 

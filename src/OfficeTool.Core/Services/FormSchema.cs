@@ -20,8 +20,14 @@ public static partial class FormSchema
     public const int MaxTableColumns = 40;
 
     /// <summary>字段类型白名单。前端渲染器与这里一一对应。</summary>
+    /// <remarks>
+    /// group = 「分组容器」：本身不存值，只承载子字段（可放多行文本、下拉等），
+    /// 用于把一屏里的相关控件收成一簇（对应"多行文本里嵌其他控件"的需求）。
+    /// 子字段的值仍写在记录数据的**顶层键**上（键全局唯一），
+    /// 这样校验、提取、导出都不必为嵌套再走一套路径。
+    /// </remarks>
     public static readonly string[] FieldTypes =
-        ["text", "textarea", "number", "date", "datetime", "select", "checkbox", "table"];
+        ["text", "textarea", "number", "date", "datetime", "select", "checkbox", "table", "group"];
 
     /// <summary>表格列可用的类型：表格里不再允许嵌套表格。</summary>
     public static readonly string[] ColumnTypes = ["text", "textarea", "number", "date", "select", "checkbox"];
@@ -92,7 +98,7 @@ public static partial class FormSchema
                     continue;
                 }
 
-                foreach (var field in section.Fields)
+                foreach (var field in FormDefinition.Flatten(section.Fields))
                 {
                     if (!fieldKeys.Add(field.Key))
                     {
@@ -228,11 +234,59 @@ public static partial class FormSchema
 
         var options = ReadStringArray(element, "options");
         var columns = new List<FormColumn>();
+        var children = new List<FormField>();
 
         if (type == "select" && options.Count == 0)
         {
             errors.Add($"{path}（{label}）是下拉字段，必须提供 options。");
             failed = true;
+        }
+
+        if (type == "group")
+        {
+            if (!element.TryGetProperty("fields", out var childElement) ||
+                childElement.ValueKind != JsonValueKind.Array)
+            {
+                errors.Add($"{path}（{label}）是分组，必须提供 fields 数组。");
+                failed = true;
+            }
+            else
+            {
+                var childIndex = 0;
+                foreach (var one in childElement.EnumerateArray())
+                {
+                    var childPath = $"{path}.fields[{childIndex}]";
+                    childIndex++;
+
+                    if (children.Count >= MaxFieldsPerSection)
+                    {
+                        errors.Add($"{childPath} 子字段数超过上限 {MaxFieldsPerSection}。");
+                        break;
+                    }
+
+                    var child = ReadField(one, childPath, errors);
+                    if (child is null)
+                    {
+                        failed = true;
+                        continue;
+                    }
+
+                    if (child.Type == "group")
+                    {
+                        errors.Add($"{childPath} 分组不能再嵌套分组（只支持一层）。");
+                        failed = true;
+                        continue;
+                    }
+
+                    children.Add(child);
+                }
+
+                if (children.Count == 0)
+                {
+                    errors.Add($"{path}（{label}）至少需要一个子字段。");
+                    failed = true;
+                }
+            }
         }
 
         if (type == "table")
@@ -300,7 +354,8 @@ public static partial class FormSchema
             columns,
             ReadInt(element, "minRows"),
             ReadInt(element, "maxLength"),
-            type == "select" && ReadBool(element, "multiple"));
+            type == "select" && ReadBool(element, "multiple"),
+            children);
     }
 
     private static FormColumn? ReadColumn(JsonElement element, string path, List<string> errors)
@@ -402,8 +457,28 @@ public sealed record FormSchemaValidation(FormDefinition? Schema, IReadOnlyList<
 public sealed record FormDefinition(IReadOnlyList<FormSection> Sections, string Title)
 {
     /// <summary>字段 key → 字段定义。渲染与提取映射都靠它做交叉校验。</summary>
+    /// <remarks>包含分组容器的子字段（子字段的值也存在记录数据的顶层）。</remarks>
     public Dictionary<string, FormField> FieldIndex() =>
-        Sections.SelectMany(s => s.Fields).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase);
+        Flatten(Sections.SelectMany(s => s.Fields)).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>把分组容器摊平：容器的子字段是真正的数据字段，容器本身不存值。</summary>
+    public static IEnumerable<FormField> Flatten(IEnumerable<FormField> fields)
+    {
+        foreach (var field in fields)
+        {
+            if (field.IsGroup)
+            {
+                foreach (var child in field.Fields)
+                {
+                    yield return child;
+                }
+
+                continue;
+            }
+
+            yield return field;
+        }
+    }
 }
 
 public sealed record FormSection(string Key, string Title, IReadOnlyList<FormField> Fields);
@@ -419,9 +494,14 @@ public sealed record FormField(
     IReadOnlyList<FormColumn> Columns,
     int MinRows,
     int MaxLength,
-    bool Multiple = false)
+    bool Multiple = false,
+    IReadOnlyList<FormField>? Children = null)
 {
     public bool IsTable => Type == "table";
+
+    public bool IsGroup => Type == "group";
+
+    public IReadOnlyList<FormField> Fields => Children ?? [];
 }
 
 public sealed record FormColumn(

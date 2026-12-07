@@ -21,7 +21,7 @@ const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
 
-const filters = reactive({ status: '', keyword: '', page: 1, pageSize: 20 })
+const filters = reactive({ status: '', page: 1, pageSize: 20 })
 
 const createDialog = reactive({ visible: false, templateId: null, title: '', busy: false })
 const templates = ref([])
@@ -49,7 +49,7 @@ async function load() {
       project: store.currentProject || undefined,
       check: store.currentCheck || undefined,
       status: filters.status || undefined,
-      keyword: filters.keyword || undefined,
+      keyword: store.keyword || undefined,
       page: filters.page,
       pageSize: filters.pageSize,
     })
@@ -133,7 +133,16 @@ watch(
 )
 
 watch(
-  () => [filters.status, filters.keyword],
+  () => filters.status,
+  () => {
+    filters.page = 1
+    load()
+  },
+)
+
+// 顶栏搜索框 → 这里重新拉列表（搜索框在 App.vue，只有 store 能串起来）
+watch(
+  () => store.keyword,
   () => {
     filters.page = 1
     load()
@@ -161,17 +170,6 @@ watch(
       </div>
 
       <div class="page-head__actions">
-        <el-input
-          v-model="filters.keyword"
-          placeholder="搜索记录号 / 标题 / 模板 / 创建人"
-          clearable
-          class="keyword"
-        >
-          <template #prefix>
-            <el-icon><Search /></el-icon>
-          </template>
-        </el-input>
-
         <el-button type="primary" :disabled="scopeEmpty || scopeNoCheck" @click="openCreate">
           <el-icon><Plus /></el-icon>&nbsp;新建记录
         </el-button>

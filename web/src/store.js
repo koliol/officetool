@@ -10,6 +10,12 @@ export const useAppStore = defineStore('app', {
     checks: [],
     currentProject: '',
     currentCheck: '',
+    /**
+     * 全局搜索关键字。放在 store 而不是工作台本地：
+     * 搜索框在顶栏（App.vue），列表在工作台（WorkspaceView），两者没有父子关系，
+     * 只有 store 能当唯一数据源（同 v1.3.5 的做法）。
+     */
+    keyword: '',
     /** 用户是否确认本机装了桌面插件（浏览器无法可靠探测自定义协议） */
     pluginConfirmed: localStorage.getItem(PLUGIN_FLAG) === '1',
     /**
@@ -61,8 +67,12 @@ export const useAppStore = defineStore('app', {
       }
     },
 
-    async selectProject(name) {
-      this.currentProject = name
+    /** 顶栏搜索框 → 记录列表。清空即恢复全部。 */
+    setKeyword(value) {
+      this.keyword = value || ''
+    },
+
+    async selectProject(name) {      this.currentProject = name
       this.currentCheck = ''
       this.checks = name ? await projectApi.checks(name) : []
     },
