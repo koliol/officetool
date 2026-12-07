@@ -15,6 +15,9 @@ namespace Dzjlb.Api.Services;
 ///
 /// 之所以不用 EF 的 HasData：种子内容里有大段 JSON，用迁移快照维护会变成
 /// "每次改一个正则就要写一个迁移"，而这类内容本来就不该和表结构绑在一起。
+///
+/// 内容清单在 <see cref="BuiltInContent.Definitions"/> 里，加一类新仪器的规则
+/// 只需要往那个列表里加一条，不用在这里复制一遍流程。
 /// </summary>
 public static class BuiltInContentSeeder
 {
@@ -23,85 +26,108 @@ public static class BuiltInContentSeeder
         var now = DateTime.Now;
         var changed = false;
 
-        // ── 模板 ────────────────────────────────────────────────────
-        var template = await db.FormTemplates
-            .FirstOrDefaultAsync(t => t.Code == BuiltInContent.InsolubleParticlesTemplateCode, ct);
-
-        if (template is null)
+        foreach (var definition in BuiltInContent.Definitions)
         {
-            db.FormTemplates.Add(new FormTemplate
-            {
-                Code = BuiltInContent.InsolubleParticlesTemplateCode,
-                Name = BuiltInContent.InsolubleParticlesTemplateName,
-                Category = "理化检验",
-                Description = "按中国药典 0903 不溶性微粒检查法设计的记录表，支持从仪器导出的 PDF 自动带入数据。",
-                Version = BuiltInContent.InsolubleParticlesVersion,
-                SchemaJson = BuiltInContent.InsolubleParticlesTemplateSchema,
-                IsEnabled = true,
-                IsBuiltIn = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-                UpdatedBy = "system",
-            });
-
-            changed = true;
-            logger.LogInformation("已内置表单模板：{Name}", BuiltInContent.InsolubleParticlesTemplateName);
-        }
-        else if (template.IsBuiltIn && template.Version < BuiltInContent.InsolubleParticlesVersion)
-        {
-            template.SchemaJson = BuiltInContent.InsolubleParticlesTemplateSchema;
-            template.Version = BuiltInContent.InsolubleParticlesVersion;
-            template.UpdatedAt = now;
-            template.UpdatedBy = "system";
-
-            changed = true;
-            logger.LogInformation(
-                "内置表单模板已升级到 v{Version}：{Name}",
-                BuiltInContent.InsolubleParticlesVersion,
-                template.Name);
-        }
-
-        // ── 提取规则 ────────────────────────────────────────────────
-        var rule = await db.ExtractionRuleDefinitions
-            .FirstOrDefaultAsync(r => r.Code == BuiltInContent.InsolubleParticlesRuleCode, ct);
-
-        if (rule is null)
-        {
-            db.ExtractionRuleDefinitions.Add(new ExtractionRuleDefinition
-            {
-                Code = BuiltInContent.InsolubleParticlesRuleCode,
-                Name = BuiltInContent.InsolubleParticlesRuleName,
-                Category = "理化检验",
-                Description = "从仪器导出的不溶性微粒报告 PDF 中抽取样品信息、逐样品计数与结论。",
-                Version = BuiltInContent.InsolubleParticlesVersion,
-                RuleJson = BuiltInContent.InsolubleParticlesRule,
-                IsEnabled = true,
-                IsBuiltIn = true,
-                CreatedAt = now,
-                UpdatedAt = now,
-                UpdatedBy = "system",
-            });
-
-            changed = true;
-            logger.LogInformation("已内置提取规则：{Name}（需管理员设置生效范围后用户才可用）", BuiltInContent.InsolubleParticlesRuleName);
-        }
-        else if (rule.IsBuiltIn && rule.Version < BuiltInContent.InsolubleParticlesVersion)
-        {
-            rule.RuleJson = BuiltInContent.InsolubleParticlesRule;
-            rule.Version = BuiltInContent.InsolubleParticlesVersion;
-            rule.UpdatedAt = now;
-            rule.UpdatedBy = "system";
-
-            changed = true;
-            logger.LogInformation(
-                "内置提取规则已升级到 v{Version}：{Name}",
-                BuiltInContent.InsolubleParticlesVersion,
-                rule.Name);
+            changed |= await SeedTemplateAsync(db, definition, now, logger, ct);
+            changed |= await SeedRuleAsync(db, definition, now, logger, ct);
         }
 
         if (changed)
         {
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private static async Task<bool> SeedTemplateAsync(
+        AppDbContext db,
+        BuiltInContent.BuiltInDefinition definition,
+        DateTime now,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var template = await db.FormTemplates
+            .FirstOrDefaultAsync(t => t.Code == definition.TemplateCode, ct);
+
+        if (template is null)
+        {
+            db.FormTemplates.Add(new FormTemplate
+            {
+                Code = definition.TemplateCode,
+                Name = definition.TemplateName,
+                Category = definition.Category,
+                Description = definition.TemplateDescription,
+                Version = definition.Version,
+                SchemaJson = definition.TemplateSchema,
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+                UpdatedBy = "system",
+            });
+
+            logger.LogInformation("已内置表单模板：{Name}", definition.TemplateName);
+            return true;
+        }
+
+        if (template.IsBuiltIn && template.Version < definition.Version)
+        {
+            template.SchemaJson = definition.TemplateSchema;
+            template.Version = definition.Version;
+            template.UpdatedAt = now;
+            template.UpdatedBy = "system";
+
+            logger.LogInformation(
+                "内置表单模板已升级到 v{Version}：{Name}", definition.Version, template.Name);
+            return true;
+        }
+
+        return false;
+    }
+
+    private static async Task<bool> SeedRuleAsync(
+        AppDbContext db,
+        BuiltInContent.BuiltInDefinition definition,
+        DateTime now,
+        ILogger logger,
+        CancellationToken ct)
+    {
+        var rule = await db.ExtractionRuleDefinitions
+            .FirstOrDefaultAsync(r => r.Code == definition.RuleCode, ct);
+
+        if (rule is null)
+        {
+            db.ExtractionRuleDefinitions.Add(new ExtractionRuleDefinition
+            {
+                Code = definition.RuleCode,
+                Name = definition.RuleName,
+                Category = definition.Category,
+                Description = definition.RuleDescription,
+                Version = definition.Version,
+                RuleJson = definition.RuleJson,
+                IsEnabled = true,
+                IsBuiltIn = true,
+                CreatedAt = now,
+                UpdatedAt = now,
+                UpdatedBy = "system",
+            });
+
+            logger.LogInformation(
+                "已内置提取规则：{Name}（需管理员设置生效范围后用户才可用）", definition.RuleName);
+            return true;
+        }
+
+        if (rule.IsBuiltIn && rule.Version < definition.Version)
+        {
+            rule.RuleJson = definition.RuleJson;
+            rule.Version = definition.Version;
+            rule.UpdatedAt = now;
+            rule.UpdatedBy = "system";
+
+            logger.LogInformation(
+                "内置提取规则已升级到 v{Version}：{Name}", definition.Version, rule.Name);
+            return true;
+        }
+
+        return false;
     }
 }

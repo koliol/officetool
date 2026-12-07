@@ -111,10 +111,14 @@ public sealed class ElnFlowTests
             Db.Checks.Add(check);
             await Db.SaveChangesAsync();
 
-            var template = await Db.FormTemplates.SingleAsync();
+            // 按编码取内置样本，而不是 Single()：内置内容会随版本增加（如 APSS），
+            // 用 Single() 会让"多了一条内置规则"变成一次莫名其妙的测试失败。
+            var template = await Db.FormTemplates
+                .SingleAsync(t => t.Code == BuiltInContent.InsolubleParticlesTemplateCode);
 
             // 管理员把规则授权到这个检项上，否则普通用户看不到
-            var rule = await Db.ExtractionRuleDefinitions.SingleAsync();
+            var rule = await Db.ExtractionRuleDefinitions
+                .SingleAsync(r => r.Code == BuiltInContent.InsolubleParticlesRuleCode);
             Db.ExtractionRuleScopes.Add(new ExtractionRuleScope
             {
                 RuleId = rule.Id, ProjectId = project.Id, CheckId = check.Id, CreatedAt = DateTime.Now,
@@ -304,7 +308,8 @@ public sealed class ElnFlowTests
         Assert.Empty(await h.Extraction.ListRulesForRecordAsync(record.Id));
 
         // 授权到整个项目 → 能看到
-        var rule = await h.Db.ExtractionRuleDefinitions.SingleAsync();
+        var rule = await h.Db.ExtractionRuleDefinitions
+            .SingleAsync(r => r.Code == BuiltInContent.InsolubleParticlesRuleCode);
         h.Db.ExtractionRuleScopes.Add(new ExtractionRuleScope
         {
             RuleId = rule.Id, ProjectId = seed.Project.Id, CheckId = null, CreatedAt = DateTime.Now,

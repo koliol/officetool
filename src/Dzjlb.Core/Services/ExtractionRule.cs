@@ -203,8 +203,26 @@ public static partial class ExtractionRule
                     ReadInt(element, "minRows"));
             }
 
+            case "seriesaverages":
+            {
+                if (!isTable)
+                {
+                    throw new InvalidRuleException($"{path}（seriesAverages）只能用于 kind=table 的目标。");
+                }
+
+                var channels = ReadStringMap(element, "channels");
+
+                if (channels.Count == 0)
+                {
+                    throw new InvalidRuleException($"{path}（seriesAverages）必须提供 channels 映射（通道粒径 → 列 key）。");
+                }
+
+                return new SeriesAveragesExtractor(channels, ReadStringMap(element, "columns"));
+            }
+
             default:
-                throw new InvalidRuleException($"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows）");
+                throw new InvalidRuleException(
+                    $"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows / seriesAverages）");
         }
     }
 
@@ -333,6 +351,34 @@ public sealed record TableRowsExtractor(
     IReadOnlyDictionary<string, string> Columns,
     IReadOnlyList<string> StopPatterns,
     int MinRows) : FieldExtractor;
+
+/// <summary>
+/// 「系列平均值」块抽取：面向 LiQuilaz 颗粒计数器的 Series Average Data Report。
+///
+/// 这类报告不是"一行一条记录"，而是三层结构：
+/// <code>
+/// Series Date &amp; Time Configuration User
+/// 7/27/2021 4:48:28PM QL1203 5ml xu meng
+/// Project name QL1203
+/// Sample name 20210705 1#
+/// Containers Pooled 1 Container Volume 5.00 milliliter
+/// …若干 Sample # 块（逐容器原始数据，不取）…
+/// Series Averages Samples Processed 5
+/// Channel Size Counts Counts Status
+/// 2.000  7.20  6.40  N/A
+/// 10.000 0.20  0.20  N/A
+/// 25.000 0.00  0.00  N/A
+/// </code>
+/// 一行表格对应**一个系列**：上下文（项目号/样品名/检测时间/容器数…）取自系列头部，
+/// 数值取自 Series Averages 通道表的**第 2 列（累积计数平均值）**，第 3 列是
+/// 差分计数，不取（口径见 tools/apss-extract/apss_rules.json）。
+///
+/// 为什么要单独一个抽取器，而不是用 tableRows 拼：一个系列的数值散落在
+/// 十几行里，且必须先认出"这是哪个系列"，行式正则表达不了这种跨行状态。
+/// </summary>
+public sealed record SeriesAveragesExtractor(
+    IReadOnlyDictionary<string, string> Channels,
+    IReadOnlyDictionary<string, string> Columns) : FieldExtractor;
 
 /// <summary>一个字段的抽取结果。</summary>
 public sealed record ExtractedField(
@@ -486,73 +532,365 @@ public static class ExtractionEngine
         IReadOnlyList<string> lines,
         List<string> warnings)
     {
-        foreach (var extractor in target.Extractors.OfType<TableRowsExtractor>())
+        foreach (var extractor in target.Extractors)
         {
-            var rows = new List<Dictionary<string, string>>();
-            var snippets = new List<string>();
-            var stopped = false;
-            var regex = new Regex(extractor.RowPattern, RegexOptions.CultureInvariant);
-
-            foreach (var line in lines)
+            switch (extractor)
             {
-                if (extractor.StopPatterns.Count > 0 &&
-                    extractor.StopPatterns.Any(p => Regex.IsMatch(line, p, RegexOptions.CultureInvariant)))
+                case TableRowsExtractor tableRows:
                 {
-                    stopped = true;
-                    break;
-                }
+                    var (rows, snippets) = ExtractTableRows(tableRows, target, lines, warnings);
 
-                var match = regex.Match(line);
-                if (!match.Success)
-                {
-                    continue;
-                }
-
-                var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                var filled = false;
-
-                foreach (var (columnKey, groupName) in extractor.Columns)
-                {
-                    var group = match.Groups[groupName];
-                    var value = group.Success ? group.Value.Trim() : string.Empty;
-                    row[columnKey] = value;
-
-                    if (value.Length > 0)
+                    if (rows.Count == 0)
                     {
-                        filled = true;
+                        continue;
                     }
+
+                    return new ExtractedField(
+                        target.Field,
+                        DisplayLabel(target),
+                        JsonSerializer.SerializeToElement(rows),
+                        string.Join("\n", snippets.Take(10)),
+                        rows.Count >= Math.Max(1, tableRows.MinRows) ? 0.9 : 0.6);
                 }
 
-                if (filled)
+                case SeriesAveragesExtractor series:
                 {
-                    rows.Add(row);
-                    snippets.Add(line.Trim());
+                    var rows = ExtractSeriesAverages(series, lines, warnings);
+
+                    if (rows.Count == 0)
+                    {
+                        continue;
+                    }
+
+                    // 片段给用户看「这一行是从哪来的」：把该行的非空列拼成一行。
+                    var snippets = rows
+                        .Take(10)
+                        .Select(row => string.Join(" | ", row.Where(kv => kv.Value.Length > 0)
+                            .Select(kv => $"{kv.Key}={kv.Value}")));
+
+                    return new ExtractedField(
+                        target.Field,
+                        DisplayLabel(target),
+                        JsonSerializer.SerializeToElement(rows),
+                        string.Join("\n", snippets),
+                        0.9);
                 }
             }
-
-            if (rows.Count == 0)
-            {
-                continue;
-            }
-
-            if (extractor.MinRows > 0 && rows.Count < extractor.MinRows)
-            {
-                warnings.Add(
-                    $"字段「{target.Label}」只匹配到 {rows.Count} 行，少于规则要求的最小行数 {extractor.MinRows}，请核对原文。");
-            }
-
-            _ = stopped;
-
-            return new ExtractedField(
-                target.Field,
-                string.IsNullOrWhiteSpace(target.Label) ? target.Field : target.Label,
-                JsonSerializer.SerializeToElement(rows),
-                string.Join("\n", snippets.Take(10)),
-                rows.Count >= Math.Max(1, extractor.MinRows) ? 0.9 : 0.6);
         }
 
         return null;
     }
+
+    private static (List<Dictionary<string, string>> Rows, List<string> Snippets) ExtractTableRows(
+        TableRowsExtractor extractor,
+        ExtractionTarget target,
+        IReadOnlyList<string> lines,
+        List<string> warnings)
+    {
+        var rows = new List<Dictionary<string, string>>();
+        var snippets = new List<string>();
+        var regex = new Regex(extractor.RowPattern, RegexOptions.CultureInvariant);
+
+        foreach (var line in lines)
+        {
+            if (extractor.StopPatterns.Count > 0 &&
+                extractor.StopPatterns.Any(p => Regex.IsMatch(line, p, RegexOptions.CultureInvariant)))
+            {
+                break;
+            }
+
+            var match = regex.Match(line);
+            if (!match.Success)
+            {
+                continue;
+            }
+
+            var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var filled = false;
+
+            foreach (var (columnKey, groupName) in extractor.Columns)
+            {
+                var group = match.Groups[groupName];
+                var value = group.Success ? group.Value.Trim() : string.Empty;
+                row[columnKey] = value;
+
+                if (value.Length > 0)
+                {
+                    filled = true;
+                }
+            }
+
+            if (filled)
+            {
+                rows.Add(row);
+                snippets.Add(line.Trim());
+            }
+        }
+
+        if (rows.Count == 0)
+        {
+            return (rows, snippets);
+        }
+
+        if (extractor.MinRows > 0 && rows.Count < extractor.MinRows)
+        {
+            warnings.Add(
+                $"字段「{target.Label}」只匹配到 {rows.Count} 行，少于规则要求的最小行数 {extractor.MinRows}，请核对原文。");
+        }
+
+        return (rows, snippets);
+    }
+
+    // ── 系列平均值（APSS / LiQuilaz） ───────────────────────────────
+
+    /// <summary>系列头部里出现的标签。取值的边界就是"下一个标签"。同一行常有两个标签。</summary>
+    private static readonly string[] SeriesHeaderLabels =
+    [
+        "Project name",
+        "Sample name",
+        "Containers Pooled",
+        "Container Volume",
+        "Dilution Factor",
+        "Instrument ID",
+        "Configuration",
+        "User",
+    ];
+
+    private static readonly Regex SeriesDatePattern = new(
+        @"\d{1,2}/\d{1,2}/\d{2,4}\s+\d{1,2}:\d{2}:\d{2}\s*[AP]M",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex ChannelHeaderPattern = new(
+        @"^Channel\s+Size\b",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// 数字：支持千分位（8,510.00）。真实报告在计数超过 1000 时就会加逗号，
+    /// 不认逗号会把 8,510.00 截成 "8" —— 值看起来仍是个合法数字，肉眼很难发现。
+    /// </summary>
+    private const string NumberPattern = @"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?";
+
+    private static readonly Regex ChannelRowPattern = new(
+        "^(?<size>" + NumberPattern + @")\s+(?<cumulative>" + NumberPattern + ")",
+        RegexOptions.CultureInvariant);
+
+    private static readonly Regex SamplesProcessedPattern = new(
+        @"Samples\s+Processed\s+(?<v>\d+)",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// 逐系列扫描：头部建上下文 → 遇到 Series Averages 读通道表 → 产出一行。
+    ///
+    /// 只取通道表的第 2 列（累积计数平均值）。第 3 列是差分计数，
+    /// 同一行两个数字看着都能用，取错了在记录上完全看不出来，所以这里写死。
+    /// </summary>
+    private static List<Dictionary<string, string>> ExtractSeriesAverages(
+        SeriesAveragesExtractor extractor,
+        IReadOnlyList<string> lines,
+        List<string> warnings)
+    {
+        var rows = new List<Dictionary<string, string>>();
+        var context = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var sawHeader = false;
+
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+
+            // 头部字段：同一行可能有多个标签（Containers Pooled 1 Container Volume 10.00 milliliter）
+            foreach (var label in SeriesHeaderLabels)
+            {
+                if (!TryReadSegment(line, label, out var value) || value.Length == 0)
+                {
+                    continue;
+                }
+
+                switch (label)
+                {
+                    case "Project name":
+                        context["projectNo"] = value;
+                        sawHeader = true;
+                        break;
+                    case "Sample name":
+                        context["sampleName"] = value;
+                        sawHeader = true;
+                        break;
+                    case "Containers Pooled":
+                        context["containers"] = LeadingNumber(value) ?? value;
+                        break;
+                    case "Container Volume":
+                        context["volume"] = LeadingNumber(value) ?? value;
+                        break;
+                    case "Dilution Factor":
+                        context["dilution"] = LeadingNumber(value) ?? value;
+                        break;
+                }
+            }
+
+            // Series Date & Time 的值在下一行（该行还混着 Configuration / User）
+            if (line.StartsWith("Series Date & Time", StringComparison.OrdinalIgnoreCase))
+            {
+                for (var k = i + 1; k < lines.Count; k++)
+                {
+                    if (string.IsNullOrWhiteSpace(lines[k]))
+                    {
+                        continue;
+                    }
+
+                    var match = SeriesDatePattern.Match(lines[k]);
+                    if (match.Success)
+                    {
+                        context["seriesDate"] = match.Value;
+                        sawHeader = true;
+                    }
+
+                    break;
+                }
+
+                continue;
+            }
+
+            if (!line.StartsWith("Series Averages", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var samplesMatch = SamplesProcessedPattern.Match(line);
+            var samples = samplesMatch.Success ? samplesMatch.Groups["v"].Value : string.Empty;
+
+            // 通道表头可能被排成多行（Average / Cumulative / Differential / Channel Size …），
+            // 往下找到 "Channel Size" 那一行再读数据。
+            var headerIndex = -1;
+            for (var k = i + 1; k < lines.Count; k++)
+            {
+                if (ChannelHeaderPattern.IsMatch(lines[k]))
+                {
+                    headerIndex = k;
+                    break;
+                }
+            }
+
+            if (headerIndex < 0)
+            {
+                warnings.Add("检测到 Series Averages，但没找到通道表头，这一段已跳过。");
+                continue;
+            }
+
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var lastIndex = headerIndex;
+
+            for (var k = headerIndex + 1; k < lines.Count; k++)
+            {
+                var match = ChannelRowPattern.Match(lines[k]);
+
+                if (!match.Success)
+                {
+                    break;
+                }
+
+                lastIndex = k;
+                var size = TextNormalizer.TryParseDecimal(match.Groups["size"].Value);
+
+                // 千分位只影响显示，落库的数要干净，否则数值列解析会各凭本事
+                var cumulative = match.Groups["cumulative"].Value.Replace(",", string.Empty, StringComparison.Ordinal);
+
+                if (size is null)
+                {
+                    continue;
+                }
+
+                foreach (var (sizeKey, columnKey) in extractor.Channels)
+                {
+                    if (TextNormalizer.TryParseDecimal(sizeKey) == size)
+                    {
+                        values[columnKey] = cumulative;
+                    }
+                }
+            }
+
+            if (values.Count == 0)
+            {
+                warnings.Add("Series Averages 通道表里没有匹配到规则要求的粒径，这一段已跳过。");
+                i = lastIndex;
+                continue;
+            }
+
+            var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var key in new[] { "projectNo", "sampleName", "seriesDate", "containers", "volume", "dilution" })
+            {
+                row[ColumnKey(extractor, key)] = context.GetValueOrDefault(key, string.Empty);
+            }
+
+            row[ColumnKey(extractor, "samples")] = samples;
+
+            foreach (var (columnKey, value) in values)
+            {
+                row[columnKey] = value;
+            }
+
+            if (!sawHeader)
+            {
+                warnings.Add("Series Averages 之前没有读到系列头部（项目号/样品名），这一行的来源需要人工核对。");
+            }
+
+            rows.Add(row);
+
+            // 一个系列结束：清空上下文，避免下一段数据继承上一段的项目号
+            context.Clear();
+            sawHeader = false;
+            i = lastIndex;
+        }
+
+        return rows;
+    }
+
+    /// <summary>取「标签 + 值」里的值，值止于下一个已知标签（同一行两个标签时尤其必要）。</summary>
+    private static bool TryReadSegment(string line, string label, out string value)
+    {
+        value = string.Empty;
+
+        var position = line.IndexOf(label, StringComparison.OrdinalIgnoreCase);
+        if (position < 0)
+        {
+            return false;
+        }
+
+        var start = position + label.Length;
+        var end = line.Length;
+
+        foreach (var other in SeriesHeaderLabels)
+        {
+            if (ReferenceEquals(other, label) || string.Equals(other, label, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var next = line.IndexOf(other, start, StringComparison.OrdinalIgnoreCase);
+            if (next >= 0 && next < end)
+            {
+                end = next;
+            }
+        }
+
+        value = line[start..end].Trim().Trim(':', '：', '=', '|', '｜');
+        return true;
+    }
+
+    /// <summary>取串首的数字（含小数）；口径型字段（体积、稀释倍数）后面常跟单位。</summary>
+    private static string? LeadingNumber(string value)
+    {
+        var match = Regex.Match(value, "^" + NumberPattern, RegexOptions.CultureInvariant);
+        return match.Success ? match.Value.Replace(",", string.Empty, StringComparison.Ordinal) : null;
+    }
+
+    private static string DisplayLabel(ExtractionTarget target) =>
+        string.IsNullOrWhiteSpace(target.Label) ? target.Field : target.Label;
+
+    private static string ColumnKey(SeriesAveragesExtractor extractor, string defaultKey) =>
+        extractor.Columns.TryGetValue(defaultKey, out var mapped) && !string.IsNullOrWhiteSpace(mapped)
+            ? mapped
+            : defaultKey;
 
     /// <summary>「标签：值」查找。返回值和命中的那一行（用于给用户看依据）。</summary>
     private static (string Value, string Snippet, double Confidence)? FindLabelValue(

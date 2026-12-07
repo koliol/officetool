@@ -291,6 +291,20 @@ function isCellArray(field) {
   return Array.isArray(field.value)
 }
 
+// 表格行的身份键：提取结果与已有行合并时靠它判断"是不是同一行"。
+// 不溶性微粒一行 = 一个样品，用 sampleNo；APSS 一行 = 一个系列，没有 sampleNo，
+// 用「项目号|样品名称」。两者都没有时返回空串，调用方按"新行"处理。
+function rowIdentity(row) {
+  if (row?.sampleNo) {
+    return String(row.sampleNo)
+  }
+
+  const parts = [row?.projectNo, row?.sampleName]
+    .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
+
+  return parts.map(String).join('|')
+}
+
 function applyChecked() {
   const picked = Object.entries(extractPanel.checked).filter(([, on]) => on)
   if (!picked.length) {
@@ -307,11 +321,11 @@ function applyChecked() {
     }
 
     if (Array.isArray(field.value)) {
-      // 表格：解析值与已有行合并（按 sampleNo 去重，抽到的值覆盖旧值）
+      // 表格：解析值与已有行合并（按行身份去重，抽到的值覆盖旧值）
       const existing = Array.isArray(next[fieldKey]) ? [...next[fieldKey]] : []
       for (const row of field.value) {
-        const key = row.sampleNo
-        const hit = key ? existing.findIndex((r) => String(r.sampleNo ?? '') === String(key)) : -1
+        const key = rowIdentity(row)
+        const hit = key ? existing.findIndex((r) => rowIdentity(r) === key) : -1
 
         if (hit >= 0) {
           existing[hit] = { ...existing[hit], ...row }

@@ -498,3 +498,14 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 | 兼容性 | 只改 `__EFMigrationsHistory` 的字符串，不动业务数据；幂等；新增回归测试覆盖 |
 | 快照 | 12 实体 → 19 实体，与模型一致；重构后再跑 `migrations add` 得到空迁移 |
 | 后续约定 | 新迁移一律用 `dotnet ef migrations add <Name>` 生成，ID 为 EF 默认时间戳式（字符串排序仍排在 0007 之后） |
+
+### 10.6 提取规则扩展：APSS 颗粒计数
+
+| 项 | 结论 |
+|---|---|
+| 动因 | 内置规则只有不溶性微粒，而 `APSS data` 下的真实报告（LiQuilaz Series Average Data Report）是三层块结构，行式正则无解 |
+| 新增抽取器 | `seriesAverages`（Core/Services/ExtractionRule.cs）：系列头建上下文 → `Series Averages` 后读通道表 → 一系一行 |
+| 新增内置内容 | 模板 `APSS_SERIES_AVERAGES` + 规则 `apss_series_averages`；播种器改为遍历 `BuiltInContent.Definitions` |
+| 取值口径 | 通道表第 2 列（累积计数平均值），非第 3 列（差分）；只统计 2/10/25μm |
+| 真实样本验证 | 4 个目录共 12 份 PDF、84 行：全部满足 ≥2μm ≥ ≥10μm ≥ ≥25μm；`lot-20210705` 6 个系列与原文逐行核对一致 |
+| 已知边界 | 与 `tools/apss-extract` 的 Python 实现**不共用**规则文件（C# 侧为内置 JSON）；项目号别名表（QL32101→QLF32101 等）尚未移植 |
