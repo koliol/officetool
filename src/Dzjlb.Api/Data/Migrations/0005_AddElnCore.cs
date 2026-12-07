@@ -8,13 +8,13 @@ namespace Dzjlb.Api.Data.Migrations
     /// <summary>
     /// ELN 主体结构：表单模板、记录、记录附件、提取规则、规则生效范围、解析审计。
     ///
-    /// 手写而非 <c>dotnet ef migrations add</c> 生成：本仓库的迁移 ID 是
-    /// <c>0001_…</c> 这类序号式（历史原因），EF 的脚手架在解析这类 ID 时会抛
-    /// <c>startIndex cannot be larger than length of string</c>，无法生成新迁移。
-    /// 表结构以模型（AppDbContext）为准，这份迁移只负责把库带到同一形态。
+    /// 当年是手写而非 <c>dotnet ef migrations add</c> 生成的：那时 0003 的迁移 ID
+    /// 只有 12 字符，EF Core 8 的脚手架用 <c>id.Substring(15)</c> 取迁移名，
+    /// 直接抛 <c>startIndex cannot be larger than length of string</c>。
+    /// 该阻塞已在 2026-12-07 解决（0003 改名 AddAuthSchema + 启动时改写历史行），
+    /// 且 ModelSnapshot 已按当前模型重新生成、与模型一致（新增迁移为空）。
     ///
-    /// 注意：ModelSnapshot 未同步更新（同上原因）。若将来恢复脚手架生成，
-    /// 请先手工对齐快照，否则会生成一份"重复建表"的迁移。
+    /// 本迁移保留手写形态，内容不再改动；**新迁移请用脚手架生成**。
     /// </summary>
     [DbContext(typeof(Dzjlb.Api.Data.AppDbContext))]
     [Migration("0005_AddElnCore")]

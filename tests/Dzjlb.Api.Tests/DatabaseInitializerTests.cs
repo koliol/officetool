@@ -157,6 +157,39 @@ public class DatabaseInitializerTests
         }
     }
 
+    [Fact]
+    public async Task 旧迁移ID应在Migrate前改写为新ID而非重跑建表()
+    {
+        var (db, path) = CreateDb();
+        try
+        {
+            // 先建出完整库（等价于已部署实例升级到当前版本）
+            await DatabaseInitializer.InitializeAsync(db, CreateLogger());
+
+            // 再把账本改回旧 ID，模拟「0003_AddAuth 时代部署的实例」
+            await db.Database.ExecuteSqlRawAsync(
+                """
+                UPDATE "__EFMigrationsHistory"
+                SET "MigrationId" = '0003_AddAuth'
+                WHERE "MigrationId" = '0003_AddAuthSchema';
+                """);
+
+            // 升级：若不改写旧 ID，EF 会认为 0003 未应用并重跑 AddColumn → 直接失败
+            await DatabaseInitializer.InitializeAsync(db, CreateLogger());
+
+            var applied = (await db.Database.GetAppliedMigrationsAsync()).ToList();
+            Assert.Contains("0003_AddAuthSchema", applied);
+            Assert.DoesNotContain("0003_AddAuth", applied);
+
+            // Auth 表数据未受影响（改写只动账本）
+            Assert.True(await HasTableAsync(db, "Users"));
+        }
+        finally
+        {
+            Cleanup(db, path);
+        }
+    }
+
     private static async Task<bool> HasTableAsync(AppDbContext db, string name)
     {
         var count = await db.Database.SqlQueryRaw<int>(

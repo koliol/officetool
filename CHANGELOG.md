@@ -26,6 +26,22 @@
 - 新增 `.editorconfig`，编辑器侧与仓库侧口径一致。
 - 修 `PathGuardTests` 两处 `CS8604` 可空引用告警，Release 构建零告警。
 
+### 迁移工具链
+
+- **恢复 `dotnet ef migrations add`**：根因是 EF Core 8 的脚手架用 `id.Substring(15)`
+  取迁移名（假定 ID 为 14 位时间戳 + 下划线），而 `0003_AddAuth` 只有 12 字符，
+  于是 0005 之后只能手写、`ModelSnapshot` 停在 Auth 之前的模型。
+  改法：0003 的 ID 与类名改为 `AddAuthSchema`（16 字符），并在
+  `DatabaseInitializer` 于 `Migrate()` 之前把已部署实例的
+  `__EFMigrationsHistory` 旧行改写为新 ID——只动账本、不动数据，且幂等。
+  不改写会让 EF 认为 0003 未应用并重跑 `AddColumn`，升级直接失败。
+- **`ModelSnapshot` 按当前模型重建**：实体从 12 个补到 19 个（新增
+  FormTemplates / FormRecords / RecordFiles / RecordRevisions /
+  ExtractionRuleDefinitions / ExtractionRuleScopes / ExtractionRuns）。
+  验证方式：重建后再跑 `migrations add`，生成的迁移 Up/Down 均为空。
+- 新增测试「旧迁移 ID 应在 Migrate 前改写为新 ID 而非重跑建表」，
+  模拟 0003_AddAuth 时代的账本升级，断言不重复建表且 Auth 表仍在。
+
 ### 文档
 
 - `README` / `docs/STATUS.md` 的测试数（189 → 285）、迁移范围（0001–0006 →

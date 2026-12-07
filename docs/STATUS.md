@@ -448,7 +448,10 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 - 扫描件（无文本层）无法解析：服务返回可读错误，需 OCR 或人工填写；
 - 中文 PDF 的抽取质量取决于仪器导出时的字体嵌入（ToUnicode）；未拿到真实样本前，以「解析结果人工确认」兜底；
 - 规则正则面向常见仪器版式，新版式需要新增/调整 tableRows 模式（改 BuiltInContent 后版本 +1）；
-- 迁移为手写（脚手架对序号式 ID 报错），ModelSnapshot 未同步，恢复脚手架前需先对齐（见 0005 文件头注释）。
+- 迁移 0001–0007 为手写；**阻塞已在 2026-12-07 解除**：0003 改名 `AddAuthSchema`（ID 长度
+  满足 EF 的 `Substring(15)` 假设）+ 启动时改写历史行，脚手架恢复可用，`ModelSnapshot`
+  已按当前模型重建并与模型一致。**新增迁移请用 `dotnet ef migrations add` 生成**，
+  此后 ID 为 EF 默认的 `yyyyMMddHHmmss_Name`（字符串排序仍排在 0007 之后，应用顺序不变）。
 
 ---
 
@@ -485,3 +488,13 @@ RuleNotes → 重启 → 表被自动补建、无报错、备注功能可用。
 声明的 `eol=lf` 冲突，导致任何一次克隆都「刚检出就 9 个 modified」。
 已补 `* text=auto eol=lf`、覆盖 `.cs/.csproj/.vue/.yml` 等漏项、对全库 renormalize，
 并加 `.editorconfig` 对齐编辑器侧。
+
+### 10.5 迁移工具链已恢复
+
+| 项 | 结论 |
+|---|---|
+| 阻塞原因 | EF Core 8 脚手架 `id.Substring(15)` 假定 14 位时间戳 ID；`0003_AddAuth` 只有 12 字符 |
+| 改法 | 0003 → `0003_AddAuthSchema`（文件/ID/类名同步）；启动时把旧 ID 历史行改写为新 ID |
+| 兼容性 | 只改 `__EFMigrationsHistory` 的字符串，不动业务数据；幂等；新增回归测试覆盖 |
+| 快照 | 12 实体 → 19 实体，与模型一致；重构后再跑 `migrations add` 得到空迁移 |
+| 后续约定 | 新迁移一律用 `dotnet ef migrations add <Name>` 生成，ID 为 EF 默认时间戳式（字符串排序仍排在 0007 之后） |

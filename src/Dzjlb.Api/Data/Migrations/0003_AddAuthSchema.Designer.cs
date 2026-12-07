@@ -11,8 +11,8 @@ using Dzjlb.Api.Data;
 namespace Dzjlb.Api.Data.Migrations
 {
     [DbContext(typeof(AppDbContext))]
-    [Migration("0003_AddAuth")]
-    partial class AddAuth
+    [Migration("0003_AddAuthSchema")]
+    partial class AddAuthSchema
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)

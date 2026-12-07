@@ -12,7 +12,8 @@ namespace Dzjlb.Api.Services;
 /// <list type="number">
 ///   <item>空库（无 Projects 表）→ 直接 <c>Migrate()</c> 走完整迁移链</item>
 ///   <item>已有业务表且无迁移历史 → 仅把 <c>0001_InitialCreate</c> 记入历史（Baseline），再 <c>Migrate()</c> 应用增量</item>
-///   <item>已有迁移历史 → 直接 <c>Migrate()</c></item>
+///   <item>已有迁移历史 → 先把历史遗留的旧迁移 ID 改写（<c>0003_AddAuth</c> →
+///   <c>0003_AddAuthSchema</c>），再 <c>Migrate()</c></item>
 /// </list>
 /// </summary>
 public static class DatabaseInitializer
@@ -39,11 +40,47 @@ public static class DatabaseInitializer
             logger.LogInformation(
                 "检测到 EnsureCreated 旧库，已 Baseline 标记迁移 {Migration}；后续增量迁移将自动应用。", initial);
         }
+        else if (hasHistory)
+        {
+            await RewriteLegacyMigrationIdsAsync(db, logger, ct);
+        }
 
         await db.Database.MigrateAsync(ct);
 
         // SQLite WAL（设计文档 §6）。Migrate 之后执行，避免与建表事务交错。
         await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;", ct);
+    }
+
+    /// <summary>
+    /// 改写历史迁移 ID：<c>0003_AddAuth</c> → <c>0003_AddAuthSchema</c>。
+    ///
+    /// 起因：EF Core 8 的脚手架用 <c>id.Substring(15)</c> 取迁移名，假定 ID 是
+    /// 「14 位时间戳 + 下划线」。原 ID 只有 12 字符，会让
+    /// <c>dotnet ef migrations add</c> 直接抛 ArgumentOutOfRangeException，
+    /// 于是 0005 之后只能手写迁移、快照长期不同步。
+    ///
+    /// 已部署实例的 <c>__EFMigrationsHistory</c> 里存的是旧 ID，若不改写，
+    /// EF 会认为 0003 未应用并再次建表（AddColumn 冲突，升级直接失败）。
+    /// 这里在 Migrate 之前把旧行改写为新 ID：只动账本、不动数据，且幂等。
+    /// </summary>
+    private static async Task RewriteLegacyMigrationIdsAsync(AppDbContext db, ILogger logger, CancellationToken ct)
+    {
+        var affected = await db.Database.ExecuteSqlRawAsync(
+            """
+            UPDATE "__EFMigrationsHistory"
+            SET "MigrationId" = '0003_AddAuthSchema'
+            WHERE "MigrationId" = '0003_AddAuth'
+              AND NOT EXISTS (
+                  SELECT 1 FROM "__EFMigrationsHistory" WHERE "MigrationId" = '0003_AddAuthSchema'
+              );
+            """,
+            ct);
+
+        if (affected > 0)
+        {
+            logger.LogInformation(
+                "已把历史迁移 ID 0003_AddAuth 改写为 0003_AddAuthSchema（{Count} 行），数据未变动。", affected);
+        }
     }
 
     private static async Task<bool> HasTableAsync(AppDbContext db, string tableName, CancellationToken ct)

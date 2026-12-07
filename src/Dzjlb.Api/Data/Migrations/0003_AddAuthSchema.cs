@@ -6,7 +6,12 @@ using Microsoft.EntityFrameworkCore.Migrations;
 namespace Dzjlb.Api.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class AddAuth : Migration
+    // 迁移 ID 从 0003_AddAuth 改为 0003_AddAuthSchema：EF Core 8 的迁移脚手架
+    // 假定 ID 是「14 位时间戳 + 下划线」共 15 字符，用 id.Substring(15) 取迁移名。
+    // 原 ID 只有 12 字符，任何 `dotnet ef migrations add` 都会抛
+    // ArgumentOutOfRangeException，导致 0005 之后只能手写。
+    // 已部署实例的历史行由 DatabaseInitializer 在 Migrate 前自动改写，内容不变。
+    public partial class AddAuthSchema : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
