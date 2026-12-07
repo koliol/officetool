@@ -39,7 +39,7 @@ const FIELD_TYPES = [
   { value: 'select', label: '下拉选择' },
   { value: 'checkbox', label: '勾选' },
   { value: 'table', label: '表格' },
-  { value: 'group', label: '分组（容器，可放子控件）' },
+  { value: 'mixed', label: '混合块（文字中嵌控件）' },
 ]
 
 const COLUMN_TYPES = ['text', 'textarea', 'number', 'date', 'select', 'checkbox']
@@ -48,10 +48,10 @@ const schema = computed(() => ({ sections: sections.value.map((s) => ({ ...s }))
 
 const currentSection = computed(() => sections.value[selected.sectionIndex] ?? null)
 
-/** 当前选中的「分组字段」（选了子字段时它才是父级；否则与 currentField 相同） */
+/** 当前选中的「混合块」（选了内嵌控件时它才是父级；否则与 currentField 相同） */
 const currentGroup = computed(() => {
   const field = currentSection.value?.fields[selected.fieldIndex] ?? null
-  return field?.type === 'group' ? field : null
+  return field?.type === 'mixed' ? field : null
 })
 
 const currentField = computed(() => {
@@ -190,6 +190,7 @@ function newField(type = 'text', label = '新字段') {
     options: [],
     columns: [],
     fields: [],
+    content: '',
     minRows: 0,
     maxLength: 0,
   }
@@ -221,8 +222,32 @@ function addChildField() {
   }
 
   group.fields = group.fields ?? []
-  group.fields.push(newField('text', '新子字段'))
+
+  const child = newField('select', '新控件')
+  child.options = ['选项一', '选项二']
+  group.fields.push(child)
   selected.childIndex = group.fields.length - 1
+
+  // 新控件没有占位符就不会显示在文字里，直接补一个，省得用户漏
+  insertPlaceholder(group, child)
+}
+
+/** 把 {{key}} 追加到混合块文字末尾（已存在则不重复加） */
+function insertPlaceholder(container, child) {
+  if (!container) {
+    return
+  }
+
+  const token = `{{${child.key}}}`
+  const content = String(container.content ?? '')
+
+  if (content.includes(token)) {
+    return
+  }
+
+  container.content = content
+    ? `${content}${/\s$/.test(content) ? '' : ' '}${token}`
+    : token
 }
 
 function removeChildField(index) {
@@ -231,7 +256,16 @@ function removeChildField(index) {
     return
   }
 
-  group.fields.splice(index, 1)
+  const [removed] = group.fields.splice(index, 1)
+
+  // 占位符一起删掉，否则保存时会被校验拦下（"引用了不存在的控件"）
+  if (removed?.key) {
+    group.content = String(group.content ?? '').replace(
+      new RegExp(`\\{\\{\\s*${removed.key}\\s*\\}\\}`, 'g'),
+      '',
+    )
+  }
+
   selected.childIndex = group.fields.length === 0 ? -1 : Math.min(index, group.fields.length - 1)
 }
 
@@ -270,9 +304,19 @@ function onTypeChange(field, type) {
     field.minRows = 1
   }
 
-  // 分组容器：至少有个空的子字段数组，用户点「加子字段」即可
-  if (type === 'group') {
-    field.fields = Array.isArray(field.fields) ? field.fields : []
+  // 混合块：内嵌控件默认给「一个下拉 + 一个勾选」，用户改类型即可
+  if (type === 'mixed') {
+    if (!Array.isArray(field.fields) || field.fields.length === 0) {
+      field.fields = [
+        { key: uniqueKey('choice', 'fields'), label: '选择', type: 'select', options: ['选项一', '选项二'], fields: [], columns: [] },
+        { key: uniqueKey('flag', 'fields'), label: '勾选', type: 'checkbox', fields: [], columns: [] },
+      ]
+    }
+
+    if (typeof field.content !== 'string' || field.content.trim() === '') {
+      field.content = `此处示例：本次检验依据 {{${field.fields[0].key}}} 方法完成，结论 {{${field.fields[1]?.key ?? field.fields[0].key}}}。`
+    }
+
     selected.childIndex = -1
   }
 }
@@ -388,13 +432,31 @@ function clientValidate() {
       errors.push(`字段「${field.label}」是下拉，必须配置选项。`)
     }
 
-    if (field.type === 'group') {
+    if (field.type === 'mixed') {
       if (!field.fields || field.fields.length === 0) {
-        errors.push(`分组「${field.label}」至少需要一个子字段。`)
+        errors.push(`混合块「${field.label}」至少需要一个内嵌控件。`)
       }
 
       for (const child of field.fields ?? []) {
-        checkField(child, `分组「${field.label}」的子字段`)
+        checkField(child, `混合块「${field.label}」的内嵌控件`)
+      }
+
+      // 占位符必须都指向已定义的控件，否则填写时那个控件不会出现在文字里
+      const keys = new Set((field.fields ?? []).map((c) => String(c.key).toLowerCase()))
+      const referenced = new Set()
+      const pattern = /\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g
+      let match
+      while ((match = pattern.exec(String(field.content ?? ''))) !== null) {
+        referenced.add(match[1].toLowerCase())
+        if (!keys.has(match[1].toLowerCase())) {
+          errors.push(`混合块「${field.label}」的文字里引用了不存在的控件：{{${match[1]}}}`)
+        }
+      }
+
+      for (const key of keys) {
+        if (!referenced.has(key)) {
+          errors.push(`混合块「${field.label}」的控件「${key}」没有出现在文字里（请插入 {{${key}}}）`)
+        }
       }
     }
 
@@ -585,8 +647,8 @@ watch(templateId, load)
                     <span class="field-label">{{ field.label }}</span>
                     <span v-if="field.required" class="required">*</span>
                     <span class="ot-mono ot-faint key-chip">{{ field.key }}</span>
-                    <span v-if="field.type === 'group'" class="ot-faint key-chip">
-                      {{ (field.fields || []).length }} 子字段
+                    <span v-if="field.type === 'mixed'" class="ot-faint key-chip">
+                      {{ (field.fields || []).length }} 内嵌控件
                     </span>
                     <span class="row-actions" @click.stop>
                       <el-button link size="small" @click="moveField(section, fi, -1)">↑</el-button>
@@ -596,7 +658,7 @@ watch(templateId, load)
                   </div>
 
                   <!-- 分组容器的子字段（缩进一层，可直接点选编辑） -->
-                  <div v-if="field.type === 'group'" class="child-list">
+                  <div v-if="field.type === 'mixed'" class="child-list">
                     <div
                       v-for="(child, ci) in field.fields || []"
                       :key="child.key"
@@ -635,7 +697,7 @@ watch(templateId, load)
                       class="add-field"
                       @click.stop="selectField(si, fi); addChildField()"
                     >
-                      + 加子字段
+                      + 加控件
                     </el-button>
                   </div>
                 </template>
@@ -707,12 +769,21 @@ watch(templateId, load)
                 </el-form-item>
               </template>
 
-              <template v-if="currentField.type === 'group'">
-                <el-form-item label="子字段">
+              <template v-if="currentField.type === 'mixed'">
+                <el-form-item label="说明文字">
+                  <el-input
+                    v-model="currentField.content"
+                    type="textarea"
+                    :rows="6"
+                    placeholder="在这里写文字，用 {{控件key}} 把控件插进句子里"
+                  />
+                </el-form-item>
+
+                <el-form-item label="内嵌控件">
                   <div class="child-editor">
                     <p class="child-hint">
-                      分组只负责"把控件收成一簇"，子字段的值仍写在记录顶层；
-                      子字段可放文本、下拉、表格等，不能再嵌套分组。
+                      点「插入」把 {{key}} 追加到文字里；填写时那个位置直接显示成控件。
+                      控件值写在记录顶层，可放文本、数字、日期、下拉（含多选）、勾选、表格，不能再嵌套混合块。
                     </p>
 
                     <div
@@ -726,6 +797,9 @@ watch(templateId, load)
                       <span class="child-label">{{ child.label }}</span>
                       <span class="ot-mono ot-faint key-chip">{{ child.key }}</span>
                       <span class="row-actions" @click.stop>
+                        <el-button link type="primary" size="small" @click="insertPlaceholder(currentField, child)">
+                          插入
+                        </el-button>
                         <el-button link size="small" @click="selectChild(ci); moveChildField(ci, -1)">↑</el-button>
                         <el-button link size="small" @click="selectChild(ci); moveChildField(ci, 1)">↓</el-button>
                         <el-button link type="danger" size="small" @click="removeChildField(ci)">删</el-button>
@@ -733,7 +807,7 @@ watch(templateId, load)
                     </div>
 
                     <el-button size="small" text type="primary" @click="addChildField">
-                      + 加子字段
+                      + 加控件
                     </el-button>
                   </div>
                 </el-form-item>

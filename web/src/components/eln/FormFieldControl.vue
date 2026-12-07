@@ -16,6 +16,8 @@ const props = defineProps({
   field: { type: Object, required: true },
   data: { type: Object, default: () => ({}) },
   disabled: { type: Boolean, default: false },
+  /** 内嵌控件（混合块里）：不显示标签/帮助，宽度按控件类型自适应 */
+  inline: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['set'])
@@ -25,8 +27,54 @@ const DATETIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss'
 
 /** 单行/多行文本与表格占满整行；其余控件两列并排 */
 const isFull = computed(() =>
-  ['text', 'textarea', 'table', 'group'].includes(props.field.type),
+  ['text', 'textarea', 'table', 'mixed'].includes(props.field.type),
 )
+
+/**
+ * 混合块的分段：content 里 {{key}} 处插入内嵌控件，其余是文字。
+ * 没被任何占位符引用的控件排在最后（作者漏写占位符时不能把控件弄丢）。
+ */
+function mixedParts(field) {
+  const children = field.fields ?? []
+  const byKey = new Map(children.map((child) => [String(child.key).toLowerCase(), child]))
+  const content = String(field.content ?? '')
+  const parts = []
+  const used = new Set()
+
+  const pattern = /\{\{\s*([A-Za-z][A-Za-z0-9_]*)\s*\}\}/g
+  let last = 0
+  let match
+
+  while ((match = pattern.exec(content)) !== null) {
+    if (match.index > last) {
+      parts.push({ kind: 'text', text: content.slice(last, match.index) })
+    }
+
+    const key = match[1].toLowerCase()
+    const child = byKey.get(key)
+    if (child) {
+      parts.push({ kind: 'control', field: child })
+      used.add(key)
+    } else {
+      // 占位符指向不存在的控件：原样显示，便于作者发现问题
+      parts.push({ kind: 'text', text: match[0] })
+    }
+
+    last = match.index + match[0].length
+  }
+
+  if (last < content.length) {
+    parts.push({ kind: 'text', text: content.slice(last) })
+  }
+
+  for (const child of children) {
+    if (!used.has(String(child.key).toLowerCase())) {
+      parts.push({ kind: 'control', field: child, loose: true })
+    }
+  }
+
+  return parts
+}
 
 function valueOf(key, fallback = '') {
   const value = props.data?.[key]
@@ -90,8 +138,8 @@ function onDateChange(key, withTime, value) {
 </script>
 
 <template>
-  <div class="ff" :class="{ 'is-full': isFull }">
-    <label class="ff-label">
+  <div class="ff" :class="{ 'is-full': isFull && !inline, 'is-inline': inline }">
+    <label v-if="!inline" class="ff-label">
       {{ field.label }}
       <span v-if="field.required" class="ff-required">*</span>
     </label>
@@ -174,7 +222,29 @@ function onDateChange(key, withTime, value) {
         是
       </el-checkbox>
 
-      <!-- 分组容器：放子控件，值仍写在顶层 -->
+      <!-- 混合块：文字里按 {{key}} 位置嵌入控件 -->
+      <div v-else-if="field.type === 'mixed'" class="mixed-box">
+        <div class="mixed-flow">
+          <template v-for="(part, pi) in mixedParts(field)" :key="pi">
+            <span v-if="part.kind === 'text'" class="mixed-text">{{ part.text }}</span>
+            <span
+              v-else
+              class="mixed-ctl"
+              :class="{ 'is-block': part.field.type === 'table', 'is-loose': part.loose }"
+            >
+              <span v-if="part.loose" class="loose-label">{{ part.field.label }}</span>
+              <FormFieldControl
+                :field="part.field"
+                :data="data"
+                :disabled="disabled"
+                inline
+                @set="(key, value) => set(key, value)"
+              />
+            </span>
+          </template>
+        </div>
+      </div>
+
       <div v-else-if="field.type === 'group'" class="group-box">
         <div v-if="field.fields.length" class="group-fields">
           <FormFieldControl
@@ -270,7 +340,7 @@ function onDateChange(key, withTime, value) {
       </div>
     </div>
 
-    <p v-if="field.help && field.type !== 'table'" class="ff-help">{{ field.help }}</p>
+    <p v-if="!inline && field.help && field.type !== 'table'" class="ff-help">{{ field.help }}</p>
   </div>
 </template>
 
@@ -306,6 +376,72 @@ function onDateChange(key, withTime, value) {
   border-radius: 8px;
   padding: 10px 12px 2px;
   background: var(--ot-surface-2);
+}
+
+/* ── 混合块：文字 + 内嵌控件 ───────────────────────────────── */
+.mixed-box {
+  border: 1px solid var(--ot-border);
+  border-radius: 8px;
+  padding: 10px 12px;
+  background: var(--ot-surface);
+  min-height: 72px;
+}
+
+.mixed-flow {
+  white-space: pre-wrap;
+  line-height: 2.1;
+  font-size: 13px;
+  color: var(--ot-text);
+}
+
+.mixed-text {
+  white-space: pre-wrap;
+}
+
+.mixed-ctl {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 3px;
+}
+
+.mixed-ctl.is-block {
+  display: block;
+  margin: 8px 0;
+}
+
+.mixed-ctl.is-loose {
+  margin-left: 0;
+}
+
+.loose-label {
+  margin-right: 4px;
+  font-size: 11.5px;
+  color: var(--ot-text-faint);
+}
+
+/* 内嵌控件的宽度按类型收窄，别在句子里撑成一大片 */
+.mixed-ctl:not(.is-block) :deep(.el-input) {
+  width: 150px;
+}
+
+.mixed-ctl:not(.is-block) :deep(.el-input-number) {
+  width: 100px;
+}
+
+.mixed-ctl:not(.is-block) :deep(.el-select) {
+  width: 150px;
+}
+
+.mixed-ctl:not(.is-block) :deep(.el-date-editor) {
+  width: 140px;
+}
+
+.mixed-ctl:not(.is-block) :deep(.el-textarea) {
+  width: 260px;
+}
+
+.is-inline {
+  display: inline-block;
 }
 
 .group-fields {

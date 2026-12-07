@@ -21,13 +21,14 @@ public static partial class FormSchema
 
     /// <summary>字段类型白名单。前端渲染器与这里一一对应。</summary>
     /// <remarks>
-    /// group = 「分组容器」：本身不存值，只承载子字段（可放多行文本、下拉等），
-    /// 用于把一屏里的相关控件收成一簇（对应"多行文本里嵌其他控件"的需求）。
-    /// 子字段的值仍写在记录数据的**顶层键**上（键全局唯一），
-    /// 这样校验、提取、导出都不必为嵌套再走一套路径。
+    /// mixed = 「混合块」：一段文字 + 若干**内嵌控件**。作者在 content 里用
+    /// <c>{{字段key}}</c> 占位，填写时占位处直接渲染成下拉/勾选/表格等控件，
+    /// 文字与控件在同一个框里流动（对应"多行文本里嵌其他控件"的需求）。
+    /// 内嵌控件的值写在记录数据的**顶层键**上（键全局唯一），
+    /// 校验、提取、导出都不必为嵌套再走一套路径。
     /// </remarks>
     public static readonly string[] FieldTypes =
-        ["text", "textarea", "number", "date", "datetime", "select", "checkbox", "table", "group"];
+        ["text", "textarea", "number", "date", "datetime", "select", "checkbox", "table", "mixed"];
 
     /// <summary>表格列可用的类型：表格里不再允许嵌套表格。</summary>
     public static readonly string[] ColumnTypes = ["text", "textarea", "number", "date", "select", "checkbox"];
@@ -242,12 +243,12 @@ public static partial class FormSchema
             failed = true;
         }
 
-        if (type == "group")
+        if (type == "mixed")
         {
             if (!element.TryGetProperty("fields", out var childElement) ||
                 childElement.ValueKind != JsonValueKind.Array)
             {
-                errors.Add($"{path}（{label}）是分组，必须提供 fields 数组。");
+                errors.Add($"{path}（{label}）是混合块，必须提供 fields（内嵌控件）数组。");
                 failed = true;
             }
             else
@@ -260,7 +261,7 @@ public static partial class FormSchema
 
                     if (children.Count >= MaxFieldsPerSection)
                     {
-                        errors.Add($"{childPath} 子字段数超过上限 {MaxFieldsPerSection}。");
+                        errors.Add($"{childPath} 内嵌控件数超过上限 {MaxFieldsPerSection}。");
                         break;
                     }
 
@@ -271,9 +272,9 @@ public static partial class FormSchema
                         continue;
                     }
 
-                    if (child.Type == "group")
+                    if (child.Type is "mixed" or "group")
                     {
-                        errors.Add($"{childPath} 分组不能再嵌套分组（只支持一层）。");
+                        errors.Add($"{childPath} 混合块不能再嵌套混合块。");
                         failed = true;
                         continue;
                     }
@@ -283,7 +284,7 @@ public static partial class FormSchema
 
                 if (children.Count == 0)
                 {
-                    errors.Add($"{path}（{label}）至少需要一个子字段。");
+                    errors.Add($"{path}（{label}）至少需要一个内嵌控件。");
                     failed = true;
                 }
             }
@@ -355,7 +356,8 @@ public static partial class FormSchema
             ReadInt(element, "minRows"),
             ReadInt(element, "maxLength"),
             type == "select" && ReadBool(element, "multiple"),
-            children);
+            children,
+            ReadString(element, "content"));
     }
 
     private static FormColumn? ReadColumn(JsonElement element, string path, List<string> errors)
@@ -461,12 +463,12 @@ public sealed record FormDefinition(IReadOnlyList<FormSection> Sections, string 
     public Dictionary<string, FormField> FieldIndex() =>
         Flatten(Sections.SelectMany(s => s.Fields)).ToDictionary(f => f.Key, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>把分组容器摊平：容器的子字段是真正的数据字段，容器本身不存值。</summary>
+    /// <summary>把混合块摊平：内嵌控件才是真正的数据字段，块本身不存值。</summary>
     public static IEnumerable<FormField> Flatten(IEnumerable<FormField> fields)
     {
         foreach (var field in fields)
         {
-            if (field.IsGroup)
+            if (field.IsMixed)
             {
                 foreach (var child in field.Fields)
                 {
@@ -495,11 +497,13 @@ public sealed record FormField(
     int MinRows,
     int MaxLength,
     bool Multiple = false,
-    IReadOnlyList<FormField>? Children = null)
+    IReadOnlyList<FormField>? Children = null,
+    string Content = "")
 {
     public bool IsTable => Type == "table";
 
-    public bool IsGroup => Type == "group";
+    /// <summary>混合块：一段文字 + 内嵌控件（content 里用 {{key}} 占位）</summary>
+    public bool IsMixed => Type == "mixed";
 
     public IReadOnlyList<FormField> Fields => Children ?? [];
 }
