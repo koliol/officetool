@@ -1,5 +1,7 @@
 # DZJLB · 检验记录（ELN）
 
+[![CI](https://github.com/koliol/officetool/actions/workflows/ci.yml/badge.svg)](https://github.com/koliol/officetool/actions/workflows/ci.yml)
+
 内网检验记录与文档管理平台，产品形态正在从「模板文件管理」转向 **ELN（电子实验记录）**：
 
 - **在线模板**：记录格式（分区/字段/表格列）在网页上直接定义，版本化；不再上传 .docx 模板；
