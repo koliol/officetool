@@ -32,6 +32,7 @@
 > Cookie 名与 Data Protection 应用名已变，用户需重新登录一次，属预期行为。
 
 > 状态与需求覆盖 → **[docs/STATUS.md](docs/STATUS.md)**
+> 版本与更新说明 → **[CHANGELOG.md](CHANGELOG.md)**（当前 v1.0.0）
 > 部署一：群晖 NAS（Docker） → **[docs/deployment-synology.md](docs/deployment-synology.md)**
 > 部署二：Windows 原生（Windows 服务） → **[docs/deployment-windows-native.md](docs/deployment-windows-native.md)**
 
