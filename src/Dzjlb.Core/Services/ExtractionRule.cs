@@ -217,7 +217,11 @@ public static partial class ExtractionRule
                     throw new InvalidRuleException($"{path}（seriesAverages）必须提供 channels 映射（通道粒径 → 列 key）。");
                 }
 
-                return new SeriesAveragesExtractor(channels, ReadStringMap(element, "columns"));
+                return new SeriesAveragesExtractor(
+                    channels,
+                    ReadStringMap(element, "columns"),
+                    ReadPattern(element, "includeSamplePattern", path),
+                    ReadPattern(element, "excludeSamplePattern", path));
             }
 
             case "namedpeaks":
@@ -257,6 +261,19 @@ public static partial class ExtractionRule
         {
             throw new InvalidRuleException($"{path} 的正则非法：{ex.Message}");
         }
+    }
+
+    /// <summary>可选的正则配置项：给了就必须能编译，避免运行时才发现写错。</summary>
+    private static string ReadPattern(JsonElement element, string name, string path)
+    {
+        var pattern = ReadString(element, name);
+
+        if (!string.IsNullOrWhiteSpace(pattern))
+        {
+            Compile(pattern, $"{path}.{name}");
+        }
+
+        return pattern;
     }
 
     private static string ReadString(JsonElement element, string name) =>
@@ -399,7 +416,9 @@ public sealed record TableRowsExtractor(
 /// </summary>
 public sealed record SeriesAveragesExtractor(
     IReadOnlyDictionary<string, string> Channels,
-    IReadOnlyDictionary<string, string> Columns) : FieldExtractor;
+    IReadOnlyDictionary<string, string> Columns,
+    string IncludeSamplePattern,
+    string ExcludeSamplePattern) : FieldExtractor;
 
 /// <summary>
 /// 「命名峰」抽取：面向 Empower 类色谱软件的 Multi Sample Summary（N 糖谱）。
@@ -887,26 +906,38 @@ public static class ExtractionEngine
 
             var row = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
 
-            foreach (var key in new[] { "projectNo", "sampleName", "seriesDate", "containers", "volume", "dilution" })
+            foreach (var key in new[] { "projectNo", "sampleName", "seriesDate", "containers", "volume", "dilution", "samples" })
             {
-                row[ColumnKey(extractor, key)] = context.GetValueOrDefault(key, string.Empty);
-            }
+                // columns 里把某个 key 映射成空串 = 这张表不要这一列（水检测表就只要样品名与计数）
+                var columnKey = OptionalColumnKey(extractor, key);
 
-            row[ColumnKey(extractor, "samples")] = samples;
+                if (columnKey is not null)
+                {
+                    row[columnKey] = key == "samples"
+                        ? samples
+                        : context.GetValueOrDefault(key, string.Empty);
+                }
+            }
 
             foreach (var (columnKey, value) in values)
             {
                 row[columnKey] = value;
             }
 
-            if (!sawHeader)
+            // 水与供试品常在同一个 PDF 里，靠样品名分流到两张表。
+            // 不匹配的行直接丢弃，但上下文照样清空 —— 否则下一段数据会继承这一段的项目号。
+            var sampleName = row.GetValueOrDefault(ColumnKey(extractor, "sampleName"), string.Empty);
+
+            if (MatchesSampleFilter(extractor, sampleName))
             {
-                warnings.Add("Series Averages 之前没有读到系列头部（项目号/样品名），这一行的来源需要人工核对。");
+                if (!sawHeader)
+                {
+                    warnings.Add("Series Averages 之前没有读到系列头部（项目号/样品名），这一行的来源需要人工核对。");
+                }
+
+                rows.Add(row);
             }
 
-            rows.Add(row);
-
-            // 一个系列结束：清空上下文，避免下一段数据继承上一段的项目号
             context.Clear();
             sawHeader = false;
             i = lastIndex;
@@ -956,6 +987,19 @@ public static class ExtractionEngine
 
     private static string DisplayLabel(ExtractionTarget target) =>
         string.IsNullOrWhiteSpace(target.Label) ? target.Field : target.Label;
+
+    /// <summary>按样品名决定这一行归哪张表：先看 include，再看 exclude。</summary>
+    private static bool MatchesSampleFilter(SeriesAveragesExtractor extractor, string sampleName)
+    {
+        if (!string.IsNullOrWhiteSpace(extractor.IncludeSamplePattern) &&
+            !Regex.IsMatch(sampleName, extractor.IncludeSamplePattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase))
+        {
+            return false;
+        }
+
+        return string.IsNullOrWhiteSpace(extractor.ExcludeSamplePattern) ||
+               !Regex.IsMatch(sampleName, extractor.ExcludeSamplePattern, RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+    }
 
     private static string ColumnKey(NamedPeaksExtractor extractor, string defaultKey) =>
         extractor.Columns.TryGetValue(defaultKey, out var mapped) && !string.IsNullOrWhiteSpace(mapped)
@@ -1233,6 +1277,15 @@ public static class ExtractionEngine
     private static string ColumnKey(SeriesAveragesExtractor extractor, string defaultKey) =>
         extractor.Columns.TryGetValue(defaultKey, out var mapped) && !string.IsNullOrWhiteSpace(mapped)
             ? mapped
+            : defaultKey;
+
+    /// <summary>
+    /// 配置里显式写了空串 → 这张表不需要该列，返回 null（调用方跳过）。
+    /// 没配置 → 用默认列名。
+    /// </summary>
+    private static string? OptionalColumnKey(SeriesAveragesExtractor extractor, string defaultKey) =>
+        extractor.Columns.TryGetValue(defaultKey, out var mapped)
+            ? (string.IsNullOrWhiteSpace(mapped) ? null : mapped)
             : defaultKey;
 
     /// <summary>「标签：值」查找。返回值和命中的那一行（用于给用户看依据）。</summary>

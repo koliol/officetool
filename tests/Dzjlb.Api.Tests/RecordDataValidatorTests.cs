@@ -10,8 +10,62 @@ namespace Dzjlb.Api.Tests;
 /// </summary>
 public class RecordDataValidatorTests
 {
+    /// <summary>
+    /// 校验器语义的夹具：刻意不引用内置模板。
+    /// 内置模板会随业务模板改版（v1→v2 就把字段全换了），而这些用例考的是
+    /// 「必填、类型、选项、行数」这些校验规则本身，不该被模板改版牵连。
+    /// </summary>
+    private const string ProductSchemaJson = """
+    {
+      "title": "校验夹具",
+      "sections": [
+        {
+          "key": "basic",
+          "title": "基本信息",
+          "fields": [
+            { "key": "productName", "label": "样品名称", "type": "text", "required": true },
+            { "key": "batchNo", "label": "批号", "type": "text", "required": true },
+            { "key": "specification", "label": "规格", "type": "text" },
+            { "key": "testDate", "label": "检验日期", "type": "date", "required": true },
+            { "key": "instrumentNo", "label": "仪器编号", "type": "text" },
+            { "key": "method", "label": "检验方法", "type": "select", "required": true, "options": [ "显微计数法", "光阻法" ] }
+          ]
+        },
+        {
+          "key": "results",
+          "title": "测定结果",
+          "fields": [
+            {
+              "key": "items",
+              "label": "逐样品测定结果",
+              "type": "table",
+              "required": true,
+              "minRows": 1,
+              "columns": [
+                { "key": "sampleNo", "label": "样品编号", "type": "text" },
+                { "key": "ge10", "label": "≥10μm", "type": "number" },
+                { "key": "ge25", "label": "≥25μm", "type": "number" },
+                { "key": "conclusion", "label": "单项结论", "type": "select", "options": [ "符合", "不符合" ] }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "结论与签署",
+          "fields": [
+            { "key": "result", "label": "总体结论", "type": "select", "required": true, "options": [ "符合规定", "不符合规定" ] },
+            { "key": "analyst", "label": "检验人", "type": "text" },
+            { "key": "reviewer", "label": "复核人", "type": "text" },
+            { "key": "remark", "label": "备注", "type": "textarea" }
+          ]
+        }
+      ]
+    }
+    """;
+
     private static FormDefinition Schema =>
-        FormSchema.Validate(BuiltInContent.InsolubleParticlesTemplateSchema).Schema!;
+        FormSchema.Validate(ProductSchemaJson).Schema!;
 
     private static JsonElement Json(string json)
     {

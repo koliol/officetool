@@ -19,8 +19,9 @@ public class FormSchemaTests
 
         Assert.True(result.IsValid, string.Join("；", result.Errors));
         Assert.NotNull(result.Schema);
-        Assert.Equal(3, result.Schema!.Sections.Count);
-        Assert.Equal(11, result.Schema.Sections.Sum(s => s.Fields.Count));
+        // v2：方法/过程参数、水检测、供试品、其他粒径（可选）、结论签署
+        Assert.Equal(5, result.Schema!.Sections.Count);
+        Assert.Equal(16, result.Schema.Sections.Sum(s => s.Fields.Count));
     }
 
     [Fact]

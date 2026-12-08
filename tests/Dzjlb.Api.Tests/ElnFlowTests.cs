@@ -187,12 +187,40 @@ public sealed class ElnFlowTests
         var page = builder.AddPage(PageSize.A4);
         var font = builder.AddStandard14Font(Standard14Font.Helvetica);
 
-        // 规则里带了英文别名（Sample Name / Batch No），
-        // 这样用标准字体也能端到端验证整条链路
-        page.AddText("Sample Name: Ceftriaxone", 11, new PdfPoint(50, 760), font);
-        page.AddText("Batch No: 20260901", 11, new PdfPoint(50, 740), font);
-        page.AddText("1   12   3", 11, new PdfPoint(50, 700), font);
-        page.AddText("2    9   1", 11, new PdfPoint(50, 684), font);
+        // 按 APSS（LiQuilaz）系列平均报告的真实版式构造：一个水系列 + 一个供试品系列。
+        // 全程 ASCII，标准字体即可；端到端验证的正是"水与样品在同一份 PDF 里要分流到两张表"。
+        var y = 780.0;
+        void Line(string text)
+        {
+            page.AddText(text, 10, new PdfPoint(50, y), font);
+            y -= 16;
+        }
+
+        Line("Series Date & Time Configuration User");
+        Line("7/27/2021 4:40:21PM water CP tester");
+        Line("Project name H2O");
+        Line("Sample name water");
+        Line("Containers Pooled 1 Container Volume 25.00 milliliter");
+        Line("Dilution Factor 1 Instrument ID");
+        Line("Series Averages Samples Processed 5");
+        Line("Channel Size Counts Counts Status");
+        Line("2.000 7.20 6.40 N/A");
+        Line("10.000 0.20 0.20 N/A");
+        Line("25.000 0.00 0.00 N/A");
+
+        y -= 10;
+
+        Line("Series Date & Time Configuration User");
+        Line("7/27/2021 4:48:28PM QL1203 5ml tester");
+        Line("Project name QL1203");
+        Line("Sample name Sample-A");
+        Line("Containers Pooled 1 Container Volume 5.00 milliliter");
+        Line("Dilution Factor 1 Instrument ID");
+        Line("Series Averages Samples Processed 3");
+        Line("Channel Size Counts Counts Status");
+        Line("2.000 388.75 300.00 N/A");
+        Line("10.000 18.75 15.00 N/A");
+        Line("25.000 6.25 6.00 N/A");
 
         return builder.Build();
     }
@@ -222,20 +250,21 @@ public sealed class ElnFlowTests
         var result = await h.Extraction.RunAsync(record.Id, new ExtractRecordRequest(seed.Template.RuleId, null));
 
         Assert.Equal("Succeeded", result.Status);
-        Assert.True(result.MatchedFieldCount >= 3, $"只抽到 {result.MatchedFieldCount} 个字段：{result.Error}");
+        Assert.True(result.MatchedFieldCount >= 2, $"只抽到 {result.MatchedFieldCount} 个字段：{result.Error}");
 
         var byField = result.Fields.ToDictionary(f => f.Field, f => f);
-        Assert.Equal("Ceftriaxone", byField["productName"].Value.GetString());
-        Assert.Equal("20260901", byField["batchNo"].Value.GetString());
-        Assert.Equal(2, byField["items"].Value.GetArrayLength());
+
+        // 水与供试品分流到两张表：这是本份报告最关键的一条
+        Assert.Equal(1, byField["waterItems"].Value.GetArrayLength());
+        Assert.Equal(1, byField["items"].Value.GetArrayLength());
+        Assert.Equal("water", byField["waterItems"].Value[0].GetProperty("sampleNo").GetString());
+        Assert.Equal("Sample-A", byField["items"].Value[0].GetProperty("sampleNo").GetString());
 
         // 3) 把解析结果填进记录（模拟前端"确认后填入"）
         var data = JsonDocument.Parse($$"""
         {
-          "productName": {{byField["productName"].Value.GetRawText()}},
-          "batchNo": {{byField["batchNo"].Value.GetRawText()}},
-          "testDate": "2026-11-06",
           "method": "光阻法",
+          "waterItems": {{byField["waterItems"].Value.GetRawText()}},
           "items": {{byField["items"].Value.GetRawText()}},
           "result": "符合规定"
         }
@@ -253,29 +282,29 @@ public sealed class ElnFlowTests
         // 5) 提交后仍可修改：保存即产生一次修订，且旧值留在快照里
         var corrected = JsonDocument.Parse($$"""
         {
-          "productName": {{byField["productName"].Value.GetRawText()}},
-          "batchNo": "20260902",
-          "testDate": "2026-11-06",
           "method": "光阻法",
+          "waterItems": [ { "sampleNo": "water", "ge2": "7.20", "ge10": "0.30", "ge25": "0.00" } ],
           "items": {{byField["items"].Value.GetRawText()}},
           "result": "符合规定"
         }
         """).RootElement.Clone();
 
-        var revised = await h.Records.SaveDraftAsync(record.Id, corrected, "批号录错一位");
+        var revised = await h.Records.SaveDraftAsync(record.Id, corrected, "超纯水 ≥10μm 录入有误");
         Assert.Equal(RecordStatus.Submitted, Enum.Parse<RecordStatus>(revised.Status));
         Assert.Equal(1, revised.Revision);
-        Assert.Equal("20260902", revised.Data.GetProperty("batchNo").GetString());
+        Assert.Equal("0.30", revised.Data.GetProperty("waterItems")[0].GetProperty("ge10").GetString());
 
         var revisions = await h.Records.GetRevisionsAsync(record.Id);
         Assert.Single(revisions);
-        Assert.Equal("批号录错一位", revisions[0].Reason);
+        Assert.Equal("超纯水 ≥10μm 录入有误", revisions[0].Reason);
 
         // 快照里必须是改之前的值，否则"上一版写了什么"无从回答
         var snapshot = await h.Db.RecordRevisions.AsNoTracking()
             .SingleAsync(r => r.RecordId == record.Id && r.Revision == 1);
         using var snapshotDoc = JsonDocument.Parse(snapshot.DataJson);
-        Assert.Equal("20260901", snapshotDoc.RootElement.GetProperty("batchNo").GetString());
+        Assert.Equal(
+            "0.20",
+            snapshotDoc.RootElement.GetProperty("waterItems")[0].GetProperty("ge10").GetString());
 
         // 内容没变时不该产生空修订
         var untouched = await h.Records.SaveDraftAsync(record.Id, corrected);

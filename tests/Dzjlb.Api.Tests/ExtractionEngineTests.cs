@@ -31,7 +31,67 @@ public class ExtractionEngineTests
         检验人：张三
         """;
 
-    private static ExtractionRuleSet Rule => ExtractionRule.Parse(BuiltInContent.InsolubleParticlesRule);
+    /// <summary>
+    /// 引擎语义的夹具：刻意不引用内置规则。
+    ///
+    /// 本文件考的是 labelValue / regex / tableRows 的行为（取值、下一行、停用词、映射、
+    /// 全角归一化）。内置的「不溶性微粒」规则已经改成按系列解析（seriesAverages），
+    /// 拿它当夹具会让引擎测试跟着业务模板改版一起红——那是两件事。
+    /// </summary>
+    private const string TestRuleJson = """
+    {
+      "templateCode": "ENGINE_TEST",
+      "version": 1,
+      "targets": [
+        { "field": "productName", "label": "样品名称",
+          "extractors": [ { "type": "labelValue", "labels": [ "样品名称", "品名" ] } ] },
+        { "field": "batchNo", "label": "批号",
+          "extractors": [ { "type": "labelValue", "labels": [ "批号" ] } ] },
+        { "field": "specification", "label": "规格",
+          "extractors": [ { "type": "labelValue", "labels": [ "规格" ] } ] },
+        { "field": "testDate", "label": "检验日期",
+          "extractors": [ { "type": "labelValue", "labels": [ "检验日期" ] } ] },
+        { "field": "instrumentNo", "label": "仪器编号",
+          "extractors": [ { "type": "labelValue", "labels": [ "仪器编号" ] } ] },
+        { "field": "method", "label": "检验方法",
+          "extractors": [ { "type": "regex", "patterns": [ "(?<v>显微计数法|光阻法)" ] } ] },
+        {
+          "field": "items",
+          "label": "逐样品测定结果",
+          "kind": "table",
+          "extractors": [
+            {
+              "type": "tableRows",
+              "minRows": 1,
+              "rowPattern": "^(?<sampleNo>[A-Za-z\\u4e00-\\u9fa5]{0,6}[-_]?\\d{1,4}[A-Za-z]?)\\s{1,}(?<ge10>\\d{1,7})\\s{1,}(?<ge25>\\d{1,7})(?:\\s{1,}(?<conclusion>符合|不符合|合格|不合格))?$",
+              "columns": { "sampleNo": "sampleNo", "ge10": "ge10", "ge25": "ge25", "conclusion": "conclusion" },
+              "stopPatterns": [ "^备注", "^检验人", "^复核人", "^结论", "^审核" ]
+            },
+            {
+              "type": "tableRows",
+              "minRows": 1,
+              "rowPattern": "^(?<sampleNo>\\d{1,3})\\s{1,}(?<ge10>\\d{1,7})\\s{1,}(?<ge25>\\d{1,7})$",
+              "columns": { "sampleNo": "sampleNo", "ge10": "ge10", "ge25": "ge25" }
+            }
+          ]
+        },
+        {
+          "field": "result",
+          "label": "总体结论",
+          "extractors": [
+            {
+              "type": "regex",
+              "patterns": [ "(?:结论|判定)[:：\\s]*(?<v>符合规定|不符合规定|符合|不合格|合格|pass|fail)" ],
+              "map": { "符合": "符合规定", "合格": "符合规定", "不合格": "不符合规定", "pass": "符合规定", "fail": "不符合规定" }
+            },
+            { "type": "regex", "patterns": [ "(?<v>符合规定|不符合规定)" ] }
+          ]
+        }
+      ]
+    }
+    """;
+
+    private static ExtractionRuleSet Rule => ExtractionRule.Parse(TestRuleJson);
 
     [Fact]
     public void 应抽出基本信息与逐样品表格()

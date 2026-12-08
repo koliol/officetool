@@ -77,7 +77,12 @@ public static class BuiltInContent
     public const string InsolubleParticlesRuleCode = "insoluble_particles";
 
     /// <summary>内置模板/规则的版本。内容变化时 +1，升级时据此覆盖内置副本。</summary>
-    public const int InsolubleParticlesVersion = 1;
+    /// <remarks>
+    /// v2（2026-12-08）：按正式记录模板重做——水检测与供试品分两张表（粒/25ml 与 粒/容器），
+    /// 补过程参数（进样器规格、吹风、静置、取样体积、预冲量），并加「其他粒径水平」可选表。
+    /// 已部署实例的旧记录保留自身 schema 快照，不受影响。
+    /// </remarks>
+    public const int InsolubleParticlesVersion = 2;
 
     public const string InsolubleParticlesTemplateName = "不溶性微粒检查记录";
 
@@ -97,38 +102,74 @@ public static class BuiltInContent
       "sections": [
         {
           "key": "basic",
-          "title": "基本信息",
+          "title": "方法、仪器与过程参数",
           "fields": [
-            { "key": "productName", "label": "样品名称", "type": "text", "required": true, "placeholder": "如 注射用头孢曲松钠" },
-            { "key": "batchNo", "label": "批号", "type": "text", "required": true, "placeholder": "如 20260901" },
-            { "key": "specification", "label": "规格", "type": "text", "placeholder": "如 1.0g" },
-            { "key": "testDate", "label": "检验日期", "type": "date", "required": true },
-            { "key": "instrumentNo", "label": "仪器编号", "type": "text" },
+            { "key": "method", "label": "方法", "type": "select", "required": true, "options": [ "光阻法" ] },
+            { "key": "instrumentNo", "label": "仪器编号", "type": "text", "placeholder": "如 APSS-2000 / 内部分号" },
+            { "key": "syringeVolumeMl", "label": "进样器规格", "type": "number", "unit": "mL" },
+            { "key": "purgeMinutes", "label": "吹风时间", "type": "number", "unit": "min" },
+            { "key": "vialCount", "label": "供试品支数", "type": "number", "unit": "支" },
+            { "key": "standMinutes", "label": "静置脱气泡", "type": "number", "unit": "min" },
+            { "key": "waterDrawMl", "label": "每次吸取超纯水", "type": "number", "unit": "mL" },
+            { "key": "sampleDrawMl", "label": "供试品取样体积", "type": "number", "unit": "mL" },
+            { "key": "preflushMl", "label": "预冲量", "type": "number", "unit": "mL" }
+          ]
+        },
+        {
+          "key": "water",
+          "title": "水检测（粒/25ml：≥10μm 应 ≤25 粒，≥25μm 应 ≤5 粒）",
+          "fields": [
             {
-              "key": "method",
-              "label": "检验方法",
-              "type": "select",
+              "key": "waterItems",
+              "label": "超纯水结果",
+              "type": "table",
               "required": true,
-              "options": [ "显微计数法", "光阻法" ]
+              "minRows": 1,
+              "help": "连续进样 6 次、弃首次、取后 5 次平均值；单位 粒/25ml（仪器容器体积即 25mL）",
+              "columns": [
+                { "key": "sampleNo", "label": "样品", "type": "text" },
+                { "key": "ge2", "label": "≥2μm", "type": "number", "unit": "粒/25ml" },
+                { "key": "ge10", "label": "≥10μm", "type": "number", "unit": "粒/25ml" },
+                { "key": "ge25", "label": "≥25μm", "type": "number", "unit": "粒/25ml" },
+                { "key": "conform", "label": "是否符合规定", "type": "select", "options": [ "是", "否" ] }
+              ]
             }
           ]
         },
         {
-          "key": "results",
-          "title": "测定结果",
+          "key": "sample",
+          "title": "供试品检测（粒/容器）",
           "fields": [
             {
               "key": "items",
-              "label": "逐样品测定结果",
+              "label": "逐容器结果",
               "type": "table",
               "required": true,
               "minRows": 1,
-              "help": "每个容器（或每个样品）一行；单位：粒/容器",
+              "help": "测定 4 次、弃首次、取后 3 次平均值；仪器已按标示装量设置，记录原值即可",
               "columns": [
-                { "key": "sampleNo", "label": "样品编号", "type": "text" },
+                { "key": "sampleNo", "label": "样品/容器", "type": "text" },
+                { "key": "ge2", "label": "≥2μm", "type": "number", "unit": "粒/容器" },
                 { "key": "ge10", "label": "≥10μm", "type": "number", "unit": "粒/容器" },
                 { "key": "ge25", "label": "≥25μm", "type": "number", "unit": "粒/容器" },
-                { "key": "conclusion", "label": "单项结论", "type": "select", "options": [ "符合", "不符合" ] }
+                { "key": "conform", "label": "是否符合规定", "type": "select", "options": [ "是", "否" ] }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "extra",
+          "title": "其他粒径水平（可选）",
+          "fields": [
+            {
+              "key": "extraItems",
+              "label": "附加粒径结果",
+              "type": "table",
+              "help": "仅部分项目需要；粒径与数值由检验人填写，提取不会带入",
+              "columns": [
+                { "key": "scope", "label": "适用对象", "type": "select", "options": [ "超纯水", "供试品" ] },
+                { "key": "size", "label": "粒径", "type": "number", "unit": "μm" },
+                { "key": "count", "label": "微粒数", "type": "number" }
               ]
             }
           ]
@@ -137,13 +178,7 @@ public static class BuiltInContent
           "key": "conclusion",
           "title": "结论与签署",
           "fields": [
-            {
-              "key": "result",
-              "label": "总体结论",
-              "type": "select",
-              "required": true,
-              "options": [ "符合规定", "不符合规定" ]
-            },
+            { "key": "result", "label": "总体结论", "type": "select", "options": [ "符合规定", "不符合规定" ] },
             { "key": "analyst", "label": "检验人", "type": "text" },
             { "key": "reviewer", "label": "复核人", "type": "text" },
             { "key": "remark", "label": "备注", "type": "textarea", "maxLength": 1000 }
@@ -154,98 +189,62 @@ public static class BuiltInContent
     """;
 
     /// <summary>
-    /// 不溶性微粒的提取规则。
+    /// 不溶性微粒的提取规则（v2：对应正式记录模板）。
     ///
-    /// 面向的输入是仪器/系统导出的**文本型 PDF**，典型版面：
-    /// <code>
-    /// 样品名称：注射用头孢曲松钠
-    /// 批号：20260901
-    /// 检验日期：2026-10-12
-    /// 1      12      3      符合
-    /// 2       9      1      符合
-    /// 结论：符合规定
-    /// </code>
-    /// 表格行给了两条模式：带结论列的、不带结论列的（不同仪器导出不一样）。
+    /// 面向 APSS（LiQuilaz）的 Series Average Data Report。两条关键口径：
+    ///
+    /// 1. **水与供试品可能在同一个 PDF，也可能各是一个 PDF**。同在一个文件时按样品名分流：
+    ///    样品名命中「超纯水／纯化水／water」的进「水检测」表，其余进「供试品」表；
+    ///    分成两个文件时分别解析两次即可 —— 每次只会填到自己那张表。
+    /// 2. **水表单位是 粒/25ml，仪器报的是 粒/容器**。实测水系列的容器体积恒为 25.00mL，
+    ///    两者数值相同，因此直接取原值。这里**不做隐式折算**：一旦体积不是 25mL，
+    ///    宁可让数值对不上被发现，也不能把折算过的数字当原始数据存档。
     /// </summary>
     public const string InsolubleParticlesRule = """
     {
       "templateCode": "INSOLUBLE_PARTICLES",
-      "version": 1,
+      "version": 2,
       "targets": [
         {
-          "field": "productName",
-          "label": "样品名称",
-          "extractors": [
-            { "type": "labelValue", "labels": [ "样品名称", "品名", "检品名称", "Sample Name" ] }
-          ]
-        },
-        {
-          "field": "batchNo",
-          "label": "批号",
-          "extractors": [
-            { "type": "labelValue", "labels": [ "批号", "生产批号", "Lot No", "Batch No" ] }
-          ]
-        },
-        {
-          "field": "specification",
-          "label": "规格",
-          "extractors": [
-            { "type": "labelValue", "labels": [ "规格", "Specification" ] }
-          ]
-        },
-        {
-          "field": "testDate",
-          "label": "检验日期",
-          "extractors": [
-            { "type": "labelValue", "labels": [ "检验日期", "检测日期", "报告日期" ] },
-            { "type": "regex", "patterns": [ "检验日期[:\\s]*(?<v>\\d{4}[-/年]\\d{1,2}[-/月]\\d{1,2})" ] }
-          ]
-        },
-        {
-          "field": "instrumentNo",
-          "label": "仪器编号",
-          "extractors": [
-            { "type": "labelValue", "labels": [ "仪器编号", "仪器型号", "设备编号" ] }
-          ]
-        },
-        {
-          "field": "method",
-          "label": "检验方法",
-          "extractors": [
-            { "type": "regex", "patterns": [ "(?<v>显微计数法|光阻法)" ] },
-            { "type": "labelValue", "labels": [ "检验方法", "检测方法" ] }
-          ]
-        },
-        {
-          "field": "items",
-          "label": "逐样品测定结果",
+          "field": "waterItems",
+          "label": "超纯水结果",
           "kind": "table",
           "extractors": [
             {
-              "type": "tableRows",
-              "minRows": 1,
-              "rowPattern": "^(?<sampleNo>[A-Za-z\\u4e00-\\u9fa5]{0,6}[-_]?\\d{1,4}[A-Za-z]?)\\s{1,}(?<ge10>\\d{1,7})\\s{1,}(?<ge25>\\d{1,7})(?:\\s{1,}(?<conclusion>符合|不符合|合格|不合格))?$",
-              "columns": { "sampleNo": "sampleNo", "ge10": "ge10", "ge25": "ge25", "conclusion": "conclusion" },
-              "stopPatterns": [ "^备注", "^检验人", "^复核人", "^结论", "^审核" ]
-            },
-            {
-              "type": "tableRows",
-              "minRows": 1,
-              "rowPattern": "^(?<sampleNo>\\d{1,3})\\s{1,}(?<ge10>\\d{1,7})\\s{1,}(?<ge25>\\d{1,7})$",
-              "columns": { "sampleNo": "sampleNo", "ge10": "ge10", "ge25": "ge25" }
+              "type": "seriesAverages",
+              "includeSamplePattern": "超纯水|纯化水|\\bwater\\b",
+              "channels": { "2": "ge2", "10": "ge10", "25": "ge25" },
+              "columns": {
+                "projectNo": "",
+                "sampleName": "sampleNo",
+                "seriesDate": "",
+                "containers": "",
+                "volume": "",
+                "dilution": "",
+                "samples": ""
+              }
             }
           ]
         },
         {
-          "field": "result",
-          "label": "总体结论",
+          "field": "items",
+          "label": "逐容器结果",
+          "kind": "table",
           "extractors": [
             {
-              "type": "regex",
-              "patterns": [ "(?:结论|判定)[:：\\s]*(?<v>符合规定|不符合规定|符合|不合格|合格)" ],
-              "map": { "符合": "符合规定", "合格": "符合规定", "不合格": "不符合规定" }
-            },
-            { "type": "regex", "patterns": [ "(?<v>符合规定|不符合规定)" ] }
+              "type": "seriesAverages",
+              "excludeSamplePattern": "超纯水|纯化水|\\bwater\\b",
+              "channels": { "2": "ge2", "10": "ge10", "25": "ge25" },
+              "columns": {
+                "projectNo": "",
+                "sampleName": "sampleNo",
+                "seriesDate": "",
+                "containers": "",
+                "volume": "",
+                "dilution": "",
+                "samples": ""
+              }
+            }
           ]
         }
       ]
