@@ -48,6 +48,26 @@ public static class BuiltInContent
             "从 APSS（LiQuilaz）系列平均报告中逐系列抽取项目号、样品名、检测时间与 ≥2/10/25μm 累积计数平均值。",
             ApssRule,
             ApssVersion),
+        new(
+            ProteinTemplateCode,
+            ProteinTemplateName,
+            "Lunatic 蛋白浓度报告（37℃ 等温法）的记录表：逐孔浓度明细 + 每样品组平均值与 RSD。",
+            ProteinTemplateSchema,
+            ProteinRuleCode,
+            ProteinRuleName,
+            "从 Lunatic 导出的 xlsx 报告中抽取实验信息与逐孔浓度明细（280nm / 浓度 / 平均值 / RSD）。",
+            ProteinRule,
+            ProteinVersion),
+        new(
+            GlycanTemplateCode,
+            GlycanTemplateName,
+            "N 糖谱（UPLC-FLR）记录表：命名糖型逐个列出，未命名峰合并为一行合计占比。",
+            GlycanTemplateSchema,
+            GlycanRuleCode,
+            GlycanRuleName,
+            "从 Empower 的 Multi Sample Summary 中抽取每个样品的命名糖型（保留时间/峰面积/占比）与未命名峰合计。",
+            GlycanRule,
+            GlycanVersion),
     ];
 
     /// <summary>不溶性微粒检查记录模板编码。</summary>
@@ -361,6 +381,314 @@ public static class BuiltInContent
           "label": "校准时间",
           "extractors": [
             { "type": "regex", "patterns": [ "Calibrated\\s+(?<v>\\d{1,2}/\\d{1,2}/\\d{2,4}\\s+\\d{1,2}:\\d{2}:\\d{2}\\s*[AP]M)" ] }
+          ]
+        }
+      ]
+    }
+    """;
+
+    // ── 蛋白含量（Lunatic xlsx） ──────────────────────────────────
+
+    /// <summary>蛋白含量记录模板编码。</summary>
+    public const string ProteinTemplateCode = "PROTEIN_CONTENT";
+
+    /// <summary>蛋白含量提取规则编码。</summary>
+    public const string ProteinRuleCode = "protein_lunatic";
+
+    public const int ProteinVersion = 1;
+
+    public const string ProteinTemplateName = "蛋白含量测定记录（Lunatic）";
+
+    public const string ProteinRuleName = "蛋白含量（Lunatic xlsx 报告）";
+
+    /// <summary>
+    /// 蛋白含量记录的表单定义。
+    ///
+    /// 与 PDF 类记录的区别只在**数据来源**：报告是 xlsx，由 <c>XlsxTextReader</c>
+    /// 拍平成制表符分隔的文本后走同一套行式规则。表格列 key 与规则 columns 一一对应。
+    ///
+    /// 逐孔明细而不是"每样品一行"：三复孔各自的浓度是原始数据，
+    /// 组平均与 RSD 是派生值（仪器给的），两者都要留 —— 审核时要能复算。
+    /// </summary>
+    public const string ProteinTemplateSchema = """
+    {
+      "title": "蛋白含量测定记录（Lunatic）",
+      "sections": [
+        {
+          "key": "basic",
+          "title": "实验信息",
+          "fields": [
+            { "key": "experimentName", "label": "实验名称", "type": "text", "required": true, "placeholder": "如 QLS2409" },
+            { "key": "testDate", "label": "实验日期", "type": "text", "placeholder": "如 15/10/2025 10:07:50（日月年）" },
+            { "key": "instrument", "label": "仪器编号", "type": "text", "placeholder": "如 401072" },
+            { "key": "operator", "label": "操作人", "type": "text" },
+            { "key": "plateType", "label": "板类型", "type": "text" }
+          ]
+        },
+        {
+          "key": "results",
+          "title": "逐孔测定结果",
+          "fields": [
+            {
+              "key": "items",
+              "label": "逐孔明细",
+              "type": "table",
+              "required": true,
+              "minRows": 1,
+              "help": "每个检测孔一行；同一样品组的多复孔共享一个组平均值与 RSD",
+              "columns": [
+                { "key": "plate", "label": "板号", "type": "text" },
+                { "key": "position", "label": "孔位", "type": "text" },
+                { "key": "sampleName", "label": "样品名称", "type": "text" },
+                { "key": "sampleGroup", "label": "样品组", "type": "text" },
+                { "key": "a280", "label": "A280", "type": "number" },
+                { "key": "concentration", "label": "浓度", "type": "number", "unit": "mg/ml" },
+                { "key": "average", "label": "组平均", "type": "number", "unit": "mg/ml" },
+                { "key": "rsd", "label": "RSD", "type": "number", "unit": "%" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "结论与签署",
+          "fields": [
+            { "key": "result", "label": "总体结论", "type": "select", "options": [ "符合规定", "不符合规定" ] },
+            { "key": "analyst", "label": "检验人", "type": "text" },
+            { "key": "reviewer", "label": "复核人", "type": "text" },
+            { "key": "remark", "label": "备注", "type": "textarea", "maxLength": 1000 }
+          ]
+        }
+      ]
+    }
+    """;
+
+    /// <summary>
+    /// 蛋白含量提取规则。
+    ///
+    /// 输入是 <see cref="XlsxTextReader"/> 拍平后的文本：一行一个表格行，单元格以
+    /// 制表符分隔（JSON 里写作 <c>\\t</c>）。因此 rowPattern 用 <c>\t</c> 而不是
+    /// <c>\s+</c> —— 用空白类会把"样品名称里带空格"的样品切错列。
+    ///
+    /// 两处刻意取舍：
+    /// 1. 跳过 Blank 孔（<c>(?!Blank\t)</c>）：空白孔不是测定结果，列进来只会让人以为
+    ///    有一行数据缺失；
+    /// 2. 日期按**原文**保留（dd/MM/yyyy）：报表用日月年，转成 Date 会引入
+    ///    "10/12 是几月" 的歧义，交给检验人核对更安全。
+    /// </summary>
+    public const string ProteinRule = """
+    {
+      "templateCode": "PROTEIN_CONTENT",
+      "version": 1,
+      "targets": [
+        {
+          "field": "items",
+          "label": "逐孔明细",
+          "kind": "table",
+          "extractors": [
+            {
+              "type": "tableRows",
+              "minRows": 1,
+              "rowPattern": "^Plate (?<plate>\\d+)\\t(?<position>[A-H]\\d{1,2})\\t(?<sampleName>(?!Blank\\t)[^\\t]+)\\t(?<sampleGroup>[^\\t]*)\\t[^\\t]*\\t(?<a280>[^\\t]*)\\t(?<concentration>[^\\t]*)\\t(?<average>[^\\t]*)\\t(?<rsd>[^\\t]*)\\t",
+              "columns": {
+                "plate": "plate",
+                "position": "position",
+                "sampleName": "sampleName",
+                "sampleGroup": "sampleGroup",
+                "a280": "a280",
+                "concentration": "concentration",
+                "average": "average",
+                "rsd": "rsd"
+              }
+            }
+          ]
+        },
+        {
+          "field": "experimentName",
+          "label": "实验名称",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Experiment name" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "testDate",
+          "label": "实验日期",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Date" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "instrument",
+          "label": "仪器编号",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Instrument" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "operator",
+          "label": "操作人",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Test performed by" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "plateType",
+          "label": "板类型",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Plate type" ], "takeNextLine": false }
+          ]
+        }
+      ]
+    }
+    """;
+
+    // ── N 糖谱（Empower UPLC） ────────────────────────────────────
+
+    /// <summary>N 糖谱记录模板编码。</summary>
+    public const string GlycanTemplateCode = "N_GLYCAN_PROFILE";
+
+    /// <summary>N 糖谱提取规则编码。</summary>
+    public const string GlycanRuleCode = "n_glycan_empower";
+
+    public const int GlycanVersion = 1;
+
+    public const string GlycanTemplateName = "N 糖谱分析记录（UPLC）";
+
+    public const string GlycanRuleName = "N 糖谱（Empower 峰表）";
+
+    /// <summary>
+    /// N 糖谱记录的表单定义。
+    ///
+    /// 一份 PDF 常含多个样品（每个样品一段峰表），落库口径仍是「一份文件一条记录」：
+    /// 样品名进表格列，而不是拆成多条记录 —— 同一次进样序列本来就是一张原始数据。
+    ///
+    /// 未命名峰不逐个列：业务关心的是"各糖型占比 + 其余占多少"，
+    /// 几十个无名峰列进表格只会淹没结论。规则会为每个样品追加一行「未命名峰合计」。
+    /// </summary>
+    public const string GlycanTemplateSchema = """
+    {
+      "title": "N 糖谱分析记录（UPLC）",
+      "sections": [
+        {
+          "key": "basic",
+          "title": "分析信息",
+          "fields": [
+            { "key": "sampleSetName", "label": "样品集名称", "type": "text", "placeholder": "如 N Glycan UPLC 20240412" },
+            { "key": "acqMethod", "label": "采集方法", "type": "text", "placeholder": "如 N Glycan UPLCTwo" },
+            { "key": "processingMethod", "label": "处理方法", "type": "text" },
+            { "key": "operator", "label": "操作人", "type": "text" },
+            { "key": "acquiredAt", "label": "采集时间", "type": "text", "placeholder": "如 4/13/2024 12:19:48 PM CST" },
+            { "key": "injectionVolume", "label": "进样体积", "type": "text", "placeholder": "如 10.00 ul" }
+          ]
+        },
+        {
+          "key": "results",
+          "title": "糖型峰结果",
+          "fields": [
+            {
+              "key": "items",
+              "label": "逐峰结果",
+              "type": "table",
+              "required": true,
+              "minRows": 1,
+              "help": "每个样品的每个命名糖型一行；末尾追加「未命名峰合计」一行",
+              "columns": [
+                { "key": "sampleName", "label": "样品名称", "type": "text" },
+                { "key": "peakName", "label": "糖型", "type": "text" },
+                { "key": "rt", "label": "保留时间(min)", "type": "number" },
+                { "key": "area", "label": "峰面积", "type": "number" },
+                { "key": "areaPct", "label": "占比", "type": "number", "unit": "%" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "结论与签署",
+          "fields": [
+            { "key": "result", "label": "总体结论", "type": "select", "options": [ "符合规定", "不符合规定" ] },
+            { "key": "analyst", "label": "检验人", "type": "text" },
+            { "key": "reviewer", "label": "复核人", "type": "text" },
+            { "key": "remark", "label": "备注", "type": "textarea", "maxLength": 1000 }
+          ]
+        }
+      ]
+    }
+    """;
+
+    /// <summary>
+    /// N 糖谱提取规则。
+    ///
+    /// 峰表是双栏并排的，抽取器按"数字三元组 + 前面的词是不是糖型名"识别，
+    /// 细节见 <see cref="NamedPeaksExtractor"/>。这里只配置口径：
+    /// 样品名以 "Sample Name:" 开头，样本信息行以 "Acquired By:" 收尾
+    /// （两者在同一行，不截断会把操作人拼进样品名）。
+    /// </summary>
+    public const string GlycanRule = """
+    {
+      "templateCode": "N_GLYCAN_PROFILE",
+      "version": 1,
+      "targets": [
+        {
+          "field": "items",
+          "label": "逐峰结果",
+          "kind": "table",
+          "extractors": [
+            {
+              "type": "namedPeaks",
+              "sampleLabel": "Sample Name:",
+              "sampleStopLabels": [ "Acquired By:" ],
+              "unnamedLabel": "未命名峰合计",
+              "columns": {
+                "sampleName": "sampleName",
+                "peakName": "peakName",
+                "rt": "rt",
+                "area": "area",
+                "areaPct": "areaPct"
+              }
+            }
+          ]
+        },
+        {
+          "field": "sampleSetName",
+          "label": "样品集名称",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Sample Set Name" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "acqMethod",
+          "label": "采集方法",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Acq. Method Set" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "processingMethod",
+          "label": "处理方法",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Processing Method" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "operator",
+          "label": "操作人",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Acquired By" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "acquiredAt",
+          "label": "采集时间",
+          "extractors": [
+            { "type": "labelValue", "labels": [ "Date Acquired" ], "takeNextLine": false }
+          ]
+        },
+        {
+          "field": "injectionVolume",
+          "label": "进样体积",
+          "extractors": [
+            { "type": "regex", "patterns": [ "Injection Volume:\\s*(?<v>[0-9.]+\\s*(?:ul|uL|μL|µL))" ] }
           ]
         }
       ]

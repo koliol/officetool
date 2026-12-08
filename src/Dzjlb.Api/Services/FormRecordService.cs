@@ -37,9 +37,13 @@ public sealed class FormRecordService(
     /// <summary>记录内容上限。正常表单远小于此值；超了多半是粘贴了整篇文档。</summary>
     private const int MaxDataBytes = 1024 * 1024;
 
-    /// <summary>记录附件的扩展名白名单：原始报告常见形态。</summary>
+    /// <summary>
+    /// 记录附件的扩展名白名单：原始报告常见形态。
+    /// 加 .xlsx 是为了 Lunatic 这类仪器直接导出 Excel 报表的场合（见 ReportTextReader），
+    /// 不加 .xls：解析器读不了二进制旧格式，放进来只会让用户上传后才失败。
+    /// </summary>
     private static readonly string[] AllowedFileExtensions =
-        [".pdf", ".jpg", ".jpeg", ".png", ".tif", ".tiff"];
+        [".pdf", ".xlsx", ".jpg", ".jpeg", ".png", ".tif", ".tiff"];
 
     private readonly AppDbContext _db = db;
     private readonly ProjectCatalogService _catalog = catalog;

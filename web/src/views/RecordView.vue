@@ -292,14 +292,19 @@ function isCellArray(field) {
 }
 
 // 表格行的身份键：提取结果与已有行合并时靠它判断"是不是同一行"。
-// 不溶性微粒一行 = 一个样品，用 sampleNo；APSS 一行 = 一个系列，没有 sampleNo，
-// 用「项目号|样品名称」。两者都没有时返回空串，调用方按"新行"处理。
+// 不同规则的行粒度不同，所以不能只认 sampleNo：
+//   不溶性微粒 / APSS → 一个系列一行（项目号 + 样品名 + 检测时间）
+//   蛋白含量         → 一个检测孔一行（板号 + 孔位，同一样品有多复孔）
+//   N 糖谱           → 一个糖型一行（样品名 + 糖型名）
+// 少一个维度就会把本该分开的行合并掉（例如糖谱只剩每个样品一行）。
 function rowIdentity(row) {
   if (row?.sampleNo) {
     return String(row.sampleNo)
   }
 
-  const parts = [row?.projectNo, row?.sampleName]
+  const keys = ['projectNo', 'plate', 'position', 'sampleName', 'seriesDate', 'peakName']
+  const parts = keys
+    .map((key) => row?.[key])
     .filter((v) => v !== undefined && v !== null && String(v).trim() !== '')
 
   return parts.map(String).join('|')

@@ -220,9 +220,30 @@ public static partial class ExtractionRule
                 return new SeriesAveragesExtractor(channels, ReadStringMap(element, "columns"));
             }
 
+            case "namedpeaks":
+            {
+                if (!isTable)
+                {
+                    throw new InvalidRuleException($"{path}（namedPeaks）只能用于 kind=table 的目标。");
+                }
+
+                var sampleLabel = ReadString(element, "sampleLabel");
+
+                if (string.IsNullOrWhiteSpace(sampleLabel))
+                {
+                    throw new InvalidRuleException($"{path}（namedPeaks）必须提供 sampleLabel（如 \"Sample Name:\"）。");
+                }
+
+                return new NamedPeaksExtractor(
+                    sampleLabel,
+                    ReadStringArray(element, "sampleStopLabels"),
+                    ReadString(element, "unnamedLabel"),
+                    ReadStringMap(element, "columns"));
+            }
+
             default:
                 throw new InvalidRuleException(
-                    $"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows / seriesAverages）");
+                    $"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows / seriesAverages / namedPeaks）");
         }
     }
 
@@ -378,6 +399,33 @@ public sealed record TableRowsExtractor(
 /// </summary>
 public sealed record SeriesAveragesExtractor(
     IReadOnlyDictionary<string, string> Channels,
+    IReadOnlyDictionary<string, string> Columns) : FieldExtractor;
+
+/// <summary>
+/// 「命名峰」抽取：面向 Empower 类色谱软件的 Multi Sample Summary（N 糖谱）。
+///
+/// 这类报告的峰表是**双栏并排**的，一行里塞两条记录：
+/// <code>
+/// Peak Name RT Area % Area Peak Name RT Area % Area
+/// 1  6.499  149320  0.04  18  G2  26.150  19593228  5.55
+/// 4  G0-GlcNAc  10.283  605536  0.17  21  28.811  856199  0.24
+/// </code>
+/// 注意第 2 行：右侧那条是**无名峰**（没有 Peak Name），只剩 "21 28.811 856199 0.24"。
+/// 所以不能按固定列切，只能按"数字三元组"扫描：
+/// <list type="bullet">
+///   <item>三元组 = 保留时间（带小数）+ 峰面积（整数）+ 占比（带小数）；</item>
+///   <item>三元组紧邻的前一个词若是糖型名 → 命名峰；否则是无名峰。</item>
+/// </list>
+/// 轴标签（<c>200.00 150.00 100.00 …</c>）第一个数后面跟的仍是小数，不满足"面积是整数"，
+/// 这条约束正好把坐标轴排除掉。
+///
+/// 输出一行一个**命名峰**，并为每个样品追加一行「未命名峰合计」——
+/// 业务上关心的是"各糖型占比 + 其余占多少"，无名峰逐个列出来没有意义。
+/// </summary>
+public sealed record NamedPeaksExtractor(
+    string SampleLabel,
+    IReadOnlyList<string> SampleStopLabels,
+    string UnnamedLabel,
     IReadOnlyDictionary<string, string> Columns) : FieldExtractor;
 
 /// <summary>一个字段的抽取结果。</summary>
@@ -563,6 +611,28 @@ public static class ExtractionEngine
                     }
 
                     // 片段给用户看「这一行是从哪来的」：把该行的非空列拼成一行。
+                    var snippets = rows
+                        .Take(10)
+                        .Select(row => string.Join(" | ", row.Where(kv => kv.Value.Length > 0)
+                            .Select(kv => $"{kv.Key}={kv.Value}")));
+
+                    return new ExtractedField(
+                        target.Field,
+                        DisplayLabel(target),
+                        JsonSerializer.SerializeToElement(rows),
+                        string.Join("\n", snippets),
+                        0.9);
+                }
+
+                case NamedPeaksExtractor peaks:
+                {
+                    var rows = ExtractNamedPeaks(peaks, lines, warnings);
+
+                    if (rows.Count == 0)
+                    {
+                        continue;
+                    }
+
                     var snippets = rows
                         .Take(10)
                         .Select(row => string.Join(" | ", row.Where(kv => kv.Value.Length > 0)
@@ -886,6 +956,279 @@ public static class ExtractionEngine
 
     private static string DisplayLabel(ExtractionTarget target) =>
         string.IsNullOrWhiteSpace(target.Label) ? target.Field : target.Label;
+
+    private static string ColumnKey(NamedPeaksExtractor extractor, string defaultKey) =>
+        extractor.Columns.TryGetValue(defaultKey, out var mapped) && !string.IsNullOrWhiteSpace(mapped)
+            ? mapped
+            : defaultKey;
+
+    // ── 命名峰（Empower 色谱报告） ───────────────────────────────────
+
+    private static readonly Regex DecimalTokenPattern = new(@"^\d+\.\d+$", RegexOptions.CultureInvariant);
+
+    private static readonly Regex IntegerTokenPattern = new(@"^\d+$", RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 占比：可能是两位小数（5.55），也可能是整数（35）。
+    /// 同一个实验室的不同处理方法会给出不同精度，按小数写死会把整份报告判为"没有峰"。
+    /// </summary>
+    private static readonly Regex PercentageTokenPattern = new(@"^\d+(?:\.\d+)?$", RegexOptions.CultureInvariant);
+
+    /// <summary>糖型名：以字母开头，允许连接符/撇号/加号（G2FS2&amp;G3S1'、G0-GlcNAc、1S3G… 前导数字另算）。</summary>
+    private static readonly Regex PeakNameTokenPattern = new(
+        @"^(?:\d{1,2})?[A-Za-z][A-Za-z0-9'&+._\-]{0,23}$",
+        RegexOptions.CultureInvariant);
+
+    /// <summary>
+    /// 双栏峰表扫描：识别「保留时间 + 面积 + 占比」三元组，前一个词是糖型名就算命名峰。
+    ///
+    /// 三元组的具体约束是这里的核心：<c>rt</c> 必带小数、<c>area</c> 必为整数、
+    /// <c>pct</c> 必带小数且 ≤100。少任何一条，坐标轴上的
+    /// <c>200.00 150.00 100.00 …</c> 也会被当成峰。
+    /// </summary>
+    private static List<Dictionary<string, string>> ExtractNamedPeaks(
+        NamedPeaksExtractor extractor,
+        IReadOnlyList<string> lines,
+        List<string> warnings)
+    {
+        var rows = new List<Dictionary<string, string>>();
+        var occurrences = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        string? sample = null;
+        var named = new List<(string Name, string Rt, string Area, string Pct)>();
+        var unnamedPctSum = 0m;
+        var unnamedAreaSum = 0m;
+        var unnamedCount = 0;
+
+        // 0 = 不在峰表内；2 = 三列（RT、%Area）；3 = 四列（RT、Area、%Area）。
+        // 之所以要读表头：不同处理方法导出的峰表列数不一样（有的没有 Area 列），
+        // 按固定列数扫会把整份报告判成"没有峰"——那是最难发现的一类错。
+        var numericFields = 0;
+
+        // 峰表是否带 Area 列。三列表里没有面积，合计行的面积必须留空 ——
+        // 写个 0 会被读成"未命名峰面积为 0"，而不是"这份报告没有面积列"。
+        var areaAvailable = false;
+
+        void Flush()
+        {
+            if (sample is null || (named.Count == 0 && unnamedCount == 0))
+            {
+                named.Clear();
+                unnamedPctSum = 0m;
+                unnamedAreaSum = 0m;
+                unnamedCount = 0;
+                return;
+            }
+
+            // 同一份报告里同一样品的多次进样（不同小瓶位置）会重名。
+            // 不区分就无法在表格里对上号，加序号是最不打扰业务叫法的做法。
+            var seen = occurrences.TryGetValue(sample, out var count) ? count : 0;
+            occurrences[sample] = seen + 1;
+            var display = seen == 0 ? sample : $"{sample} (#{seen + 1})";
+
+            var namedPctSum = 0m;
+
+            foreach (var peak in named)
+            {
+                rows.Add(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [ColumnKey(extractor, "sampleName")] = display,
+                    [ColumnKey(extractor, "peakName")] = peak.Name,
+                    [ColumnKey(extractor, "rt")] = peak.Rt,
+                    [ColumnKey(extractor, "area")] = peak.Area,
+                    [ColumnKey(extractor, "areaPct")] = peak.Pct,
+                });
+
+                if (decimal.TryParse(peak.Pct, NumberStyles.Number, CultureInfo.InvariantCulture, out var value))
+                {
+                    namedPctSum += value;
+                }
+            }
+
+            // 未命名峰合计：正好回答"剩下的占多少"，逐个列出反而淹没关键信息
+            rows.Add(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+            {
+                [ColumnKey(extractor, "sampleName")] = display,
+                [ColumnKey(extractor, "peakName")] = string.IsNullOrWhiteSpace(extractor.UnnamedLabel)
+                    ? "未命名峰合计"
+                    : extractor.UnnamedLabel,
+                [ColumnKey(extractor, "rt")] = string.Empty,
+                [ColumnKey(extractor, "area")] = !areaAvailable || unnamedCount == 0
+                    ? string.Empty
+                    : unnamedAreaSum.ToString("0.######", CultureInfo.InvariantCulture),
+                [ColumnKey(extractor, "areaPct")] = unnamedPctSum.ToString("0.00", CultureInfo.InvariantCulture),
+            });
+
+            var total = namedPctSum + unnamedPctSum;
+
+            if (named.Count > 0 && Math.Abs(total - 100m) > 1m)
+            {
+                warnings.Add(
+                    $"样品「{display}」的峰占比合计为 {total:0.##}%（应为 100%），可能有峰行没被识别，请核对原文。");
+            }
+
+            named.Clear();
+            unnamedPctSum = 0m;
+            unnamedAreaSum = 0m;
+            unnamedCount = 0;
+        }
+
+        foreach (var line in lines)
+        {
+            var sampleIndex = line.IndexOf(extractor.SampleLabel, StringComparison.OrdinalIgnoreCase);
+
+            if (sampleIndex >= 0)
+            {
+                Flush();
+                sample = ReadUntilStop(line, sampleIndex + extractor.SampleLabel.Length, extractor.SampleStopLabels);
+                numericFields = 0;
+                continue;
+            }
+
+            if (sample is null)
+            {
+                continue;
+            }
+
+            var headerFields = DetectPeakTableColumns(line);
+
+            if (headerFields > 0)
+            {
+                numericFields = headerFields;
+                areaAvailable = headerFields == 3;
+                continue;
+            }
+
+            if (numericFields == 0)
+            {
+                continue;
+            }
+
+            var tokens = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+
+            // 表格被文字隔断（色谱图标注、页脚说明）：到此为止，下一页的表头会重新打开。
+            // 没有这条，"200.00 150.00 100.00" 这种坐标轴刻度会被当成峰。
+            if (!tokens.Any(token => token.Any(char.IsDigit)))
+            {
+                numericFields = 0;
+                continue;
+            }
+
+            for (var i = 0; i < tokens.Length; i++)
+            {
+                if (!DecimalTokenPattern.IsMatch(tokens[i]) ||
+                    !decimal.TryParse(tokens[i], NumberStyles.Number, CultureInfo.InvariantCulture, out var retention))
+                {
+                    continue;
+                }
+
+                if (retention <= 0m || retention > 200m || i + numericFields - 1 >= tokens.Length)
+                {
+                    continue;
+                }
+
+                string area;
+                string percentText;
+
+                if (numericFields == 3)
+                {
+                    if (!IntegerTokenPattern.IsMatch(tokens[i + 1]) ||
+                        !PercentageTokenPattern.IsMatch(tokens[i + 2]))
+                    {
+                        continue;
+                    }
+
+                    area = tokens[i + 1];
+                    percentText = tokens[i + 2];
+                }
+                else
+                {
+                    if (!PercentageTokenPattern.IsMatch(tokens[i + 1]))
+                    {
+                        continue;
+                    }
+
+                    area = string.Empty;
+                    percentText = tokens[i + 1];
+                }
+
+                if (!decimal.TryParse(percentText, NumberStyles.Number, CultureInfo.InvariantCulture, out var percent) ||
+                    percent > 100m)
+                {
+                    continue;
+                }
+
+                var previous = i > 0 ? tokens[i - 1] : string.Empty;
+
+                if (PeakNameTokenPattern.IsMatch(previous))
+                {
+                    named.Add((previous, tokens[i], area, percentText));
+                }
+                else
+                {
+                    unnamedCount++;
+                    unnamedPctSum += percent;
+
+                    if (area.Length > 0 && decimal.TryParse(area, NumberStyles.Number, CultureInfo.InvariantCulture, out var areaValue))
+                    {
+                        unnamedAreaSum += areaValue;
+                    }
+                }
+
+                i += numericFields - 1;
+            }
+        }
+
+        Flush();
+
+        return rows;
+    }
+
+    /// <summary>
+    /// 认峰表表头并返回「每条记录有几个数字列」：3 = RT/Area/%Area，2 = RT/%Area。
+    /// 返回 0 表示这行不是表头。
+    /// </summary>
+    private static int DetectPeakTableColumns(string line)
+    {
+        if (!line.Contains("Peak", StringComparison.OrdinalIgnoreCase) ||
+            !line.Contains("RT", StringComparison.Ordinal) ||
+            !line.Contains("Area", StringComparison.OrdinalIgnoreCase))
+        {
+            return 0;
+        }
+
+        var tokens = line.Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        var rtIndex = Array.FindIndex(tokens, t => string.Equals(t, "RT", StringComparison.Ordinal));
+
+        if (rtIndex < 0 || rtIndex + 1 >= tokens.Length)
+        {
+            return 0;
+        }
+
+        // "Peak Name RT Area % Area" → 3；"Peak Name RT % Area" → 2
+        return string.Equals(tokens[rtIndex + 1], "Area", StringComparison.OrdinalIgnoreCase) ? 3 : 2;
+    }
+
+    /// <summary>取样值：从指定位置取到下一个停止词（如 "Acquired By:"），没有则到行尾。</summary>
+    private static string ReadUntilStop(string line, int start, IReadOnlyList<string> stopLabels)
+    {
+        var end = line.Length;
+
+        foreach (var stop in stopLabels)
+        {
+            if (string.IsNullOrWhiteSpace(stop))
+            {
+                continue;
+            }
+
+            var next = line.IndexOf(stop, start, StringComparison.OrdinalIgnoreCase);
+            if (next >= 0 && next < end)
+            {
+                end = next;
+            }
+        }
+
+        return line[start..end].Trim().Trim(':', '：', '|', '｜');
+    }
 
     private static string ColumnKey(SeriesAveragesExtractor extractor, string defaultKey) =>
         extractor.Columns.TryGetValue(defaultKey, out var mapped) && !string.IsNullOrWhiteSpace(mapped)

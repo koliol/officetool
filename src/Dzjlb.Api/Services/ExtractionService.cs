@@ -112,12 +112,12 @@ public sealed class ExtractionService(
                 bytes = buffer.ToArray();
             }
 
-            rawText = PdfTextReader.ReadText(bytes);
+            rawText = ReportTextReader.ReadText(bytes, fileName);
 
             if (string.IsNullOrWhiteSpace(rawText))
             {
                 status = ExtractionRunStatus.Failed;
-                error = "这份 PDF 没有可提取的文本层（多半是扫描件/图片）。请改用文本型 PDF，或手工填写。";
+                error = "这份文件没有可提取的文本（PDF 可能是扫描件/图片；Excel 可能是空表）。请改用带文本层的报告，或手工填写。";
             }
             else
             {
@@ -156,7 +156,7 @@ public sealed class ExtractionService(
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
         {
             status = ExtractionRunStatus.Failed;
-            error = $"读取 PDF 失败：{ex.Message}";
+            error = $"读取原始文件失败：{ex.Message}";
         }
 
         var run = new ExtractionRun

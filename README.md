@@ -6,8 +6,9 @@
 
 - **在线模板**：记录格式（分区/字段/表格列）在网页上直接定义，版本化；不再上传 .docx 模板；
 - **填写记录**：选模板 → 在项目/检项下创建记录 → 表单填写 → 提交冻结（提交后不可改，只能作废重开）；
-- **PDF 提取**：上传仪器导出的 PDF 报告，由**产品内置的提取规则**（已内置：不溶性微粒、
-  APSS 颗粒计数系列平均，管理员设置生效范围后可用）解析出字段候选值，人工确认后填入记录；
+- **PDF / Excel 提取**：上传仪器导出的原始报告（PDF 或 xlsx），由**产品内置的提取规则**
+  （已内置：不溶性微粒、APSS 颗粒计数系列平均、蛋白含量 Lunatic、N 糖谱 Empower，
+  管理员设置生效范围后可用）解析出字段候选值，人工确认后填入记录；
   每次解析落审计（状态、命中片段、截断原文）；
 - **历史文件**：ELN 之前的模板/文档/附件原样保留，只读访问。
 
@@ -83,7 +84,7 @@ cd web && npm install && npm run dev      # → http://127.0.0.1:5173
 ## 测试
 
 ```bash
-dotnet test                       # 285 项单元/集成测试（Core 80 + Api 129 + Desktop.Core 76）
+dotnet test                       # 305 项单元/集成测试（Core 80 + Api 149 + Desktop.Core 76）
 bash scripts/api-smoke.sh         # 接口冒烟（需后端在 5080 运行）
 ```
 
@@ -110,7 +111,8 @@ src/Dzjlb.Core/     领域逻辑（无 ASP.NET 依赖，可独立测试）
   Abstractions/          IFileStore 文件存储抽象
   Storage/               LocalFileStore（容器/本地）/ UncFileStore + UncConnection（Windows UNC）
   Services/              PathGuard 路径安全（含符号链接逃逸守卫）、FormSchema 表单结构校验、
-                         ExtractionRule/ExtractionEngine 提取规则引擎、PdfTextReader（PdfPig）、
+                         ExtractionRule/ExtractionEngine 提取规则引擎（含系列/峰表/行式三类抽取器）、
+                         ReportTextReader（按扩展名分发）+ PdfTextReader（PdfPig）+ XlsxTextReader（ClosedXML）、
                          RecordDataValidator 记录校验、NameValidator、DocumentNamingService、PathLayout
   Models/ Options/       实体与配置（含 ELN 六表与 SecurityOptions）
 src/Dzjlb.Api/      ASP.NET Core 8 Web API
