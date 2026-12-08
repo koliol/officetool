@@ -84,7 +84,7 @@ cd web && npm install && npm run dev      # → http://127.0.0.1:5173
 ## 测试
 
 ```bash
-dotnet test                       # 309 项单元/集成测试（Core 80 + Api 153 + Desktop.Core 76）
+dotnet test                       # 311 项单元/集成测试（Core 80 + Api 155 + Desktop.Core 76）
 bash scripts/api-smoke.sh         # 接口冒烟（需后端在 5080 运行）
 ```
 

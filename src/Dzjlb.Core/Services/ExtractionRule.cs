@@ -221,7 +221,8 @@ public static partial class ExtractionRule
                     channels,
                     ReadStringMap(element, "columns"),
                     ReadPattern(element, "includeSamplePattern", path),
-                    ReadPattern(element, "excludeSamplePattern", path));
+                    ReadPattern(element, "excludeSamplePattern", path),
+                    ReadRounding(element, "rounding", path));
             }
 
             case "namedpeaks":
@@ -274,6 +275,28 @@ public static partial class ExtractionRule
         }
 
         return pattern;
+    }
+
+    /// <summary>
+    /// 取整方式：none / ceil / floor / round。
+    /// 不溶性微粒按行业惯例**向上取整**（不足一粒也算一粒），
+    /// 但取整必须显式写在规则里——隐式取整会让别的报告类型莫名其妙丢精度。
+    /// </summary>
+    private static string ReadRounding(JsonElement element, string name, string path)
+    {
+        var rounding = ReadString(element, name).Trim().ToLowerInvariant();
+
+        if (rounding.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        if (rounding is not ("none" or "ceil" or "floor" or "round"))
+        {
+            throw new InvalidRuleException($"{path}.{name} 不支持：{rounding}（可选 none / ceil / floor / round）");
+        }
+
+        return rounding;
     }
 
     private static string ReadString(JsonElement element, string name) =>
@@ -418,7 +441,8 @@ public sealed record SeriesAveragesExtractor(
     IReadOnlyDictionary<string, string> Channels,
     IReadOnlyDictionary<string, string> Columns,
     string IncludeSamplePattern,
-    string ExcludeSamplePattern) : FieldExtractor;
+    string ExcludeSamplePattern,
+    string Rounding) : FieldExtractor;
 
 /// <summary>
 /// 「命名峰」抽取：面向 Empower 类色谱软件的 Multi Sample Summary（N 糖谱）。
@@ -892,7 +916,7 @@ public static class ExtractionEngine
                 {
                     if (TextNormalizer.TryParseDecimal(sizeKey) == size)
                     {
-                        values[columnKey] = cumulative;
+                        values[columnKey] = ApplyRounding(cumulative, extractor.Rounding);
                     }
                 }
             }
@@ -979,6 +1003,29 @@ public static class ExtractionEngine
     }
 
     /// <summary>取串首的数字（含小数）；口径型字段（体积、稀释倍数）后面常跟单位。</summary>
+    /// <summary>
+    /// 按规则配置取整。颗粒计数的平均值带小数（如 738.33），
+    /// 记录上按"向上取整"记整数——不足一粒也算一粒，这是微粒检查的惯例。
+    /// </summary>
+    private static string ApplyRounding(string value, string rounding)
+    {
+        if (string.IsNullOrEmpty(rounding) ||
+            !decimal.TryParse(value, NumberStyles.Number, CultureInfo.InvariantCulture, out var number))
+        {
+            return value;
+        }
+
+        var rounded = rounding switch
+        {
+            "ceil" => Math.Ceiling(number),
+            "floor" => Math.Floor(number),
+            "round" => Math.Round(number, MidpointRounding.AwayFromZero),
+            _ => number,
+        };
+
+        return rounded.ToString("0", CultureInfo.InvariantCulture);
+    }
+
     private static string? LeadingNumber(string value)
     {
         var match = Regex.Match(value, "^" + NumberPattern, RegexOptions.CultureInvariant);

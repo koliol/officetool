@@ -85,13 +85,15 @@ public class InsolubleParticlesTests
 
         var waterRow = Assert.Single(water!);
         Assert.Equal("water", waterRow["sampleNo"]);
-        Assert.Equal("0.20", waterRow["ge10"]);
+        // 0.20 → 1：计数向上取整，不足一粒也算一粒
+        Assert.Equal("1", waterRow["ge10"]);
 
         Assert.Equal(2, samples!.Count);
         Assert.Equal("20210705 1#", samples[0]["sampleNo"]);
-        Assert.Equal("388.75", samples[0]["ge2"]);
+        Assert.Equal("389", samples[0]["ge2"]);       // 388.75 向上取整
+        Assert.Equal("19", samples[0]["ge10"]);       // 18.75
         // 千分位要被吃掉，否则落库的是 "8,510.00" 这种非数值
-        Assert.Equal("8510.00", samples[1]["ge2"]);
+        Assert.Equal("8510", samples[1]["ge2"]);
     }
 
     [Fact]
@@ -123,8 +125,7 @@ public class InsolubleParticlesTests
     }
 
     [Fact]
-    public void 模板应包含水检测_供试品_附加粒径三张表()
-    {
+    public void 模板应包含水检测_供试品_附加粒径三张表()    {
         var schema = FormSchema.Validate(BuiltInContent.InsolubleParticlesTemplateSchema).Schema;
         Assert.NotNull(schema);
 
@@ -137,5 +138,66 @@ public class InsolubleParticlesTests
         // 水表格是 粒/25ml，供试品是 粒/容器——单位不同，必须都在列定义里写明
         Assert.Equal("粒/25ml", index["waterItems"].Columns.Single(c => c.Key == "ge10").Unit);
         Assert.Equal("粒/容器", index["items"].Columns.Single(c => c.Key == "ge10").Unit);
+    }
+
+    /// <summary>
+    /// 记录的文字是标准操作规程的一部分，不能只剩空字段。
+    /// 参数必须以内嵌控件的形式回到句子里，且占位符要能对上下面的子字段。
+    /// </summary>
+    [Fact]
+    public void 规程文字应保留_参数以内嵌控件嵌在句中()
+    {
+        var schema = FormSchema.Validate(BuiltInContent.InsolubleParticlesTemplateSchema).Schema!;
+        var blocks = schema.Sections
+            .SelectMany(s => s.Fields)
+            .Where(f => f.IsMixed)
+            .ToList();
+
+        Assert.Equal(5, blocks.Count);
+
+        // 关键文字不能被简化掉
+        Assert.Contains(blocks, b => b.Content.Contains("超净工作台", StringComparison.Ordinal));
+        Assert.Contains(blocks, b => b.Content.Contains("转动 20 次", StringComparison.Ordinal));
+        Assert.Contains(blocks, b => b.Content.Contains("≤25 粒", StringComparison.Ordinal));
+        Assert.Contains(blocks, b => b.Content.Contains("预冲量", StringComparison.Ordinal));
+
+        foreach (var block in blocks)
+        {
+            var childKeys = block.Fields.Select(f => f.Key).ToList();
+            Assert.NotEmpty(childKeys);
+
+            // 每个子控件都必须被占位符引用；漏写会让控件掉到句子末尾
+            foreach (var key in childKeys)
+            {
+                Assert.Contains("{{" + key + "}}", block.Content, StringComparison.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>
+    /// 取整必须发生在落库之前：仪器给的是平均值（738.33），记录上记 739。
+    /// </summary>
+    [Fact]
+    public void 计数应向上取整而不是四舍五入()
+    {
+        var report = """
+            Series Date & Time Configuration User
+            5/3/2026 10:00:00AM QL1203 5ml tester
+            Project name QL1203
+            Sample name 20260503 R1
+            Containers Pooled 1 Container Volume 5.00 milliliter
+            Dilution Factor 1 Instrument ID
+            Series Averages Samples Processed 3
+            Channel Size Counts Counts Status
+            2.000 738.33 700.00 N/A
+            10.000 93.33 90.00 N/A
+            25.000 0.01 0.01 N/A
+            """;
+
+        var row = Assert.Single(Table(ExtractionEngine.Run(Rule, report), "items")!);
+
+        Assert.Equal("739", row["ge2"]);    // 738.33 → 739（四舍五入会是 738）
+        Assert.Equal("94", row["ge10"]);    // 93.33  → 94
+        Assert.Equal("1", row["ge25"]);     // 0.01   → 1（有就是有）
     }
 }

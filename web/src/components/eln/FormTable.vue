@@ -585,6 +585,13 @@ defineExpose({ applyGrid, parseTsv })
   padding: 0 2px;
 }
 
+/* el-input-number 自带 150px 固定宽，而表格是 table-layout: fixed。
+   不压回 100% 时数字会撑出单元格，被下一列的控件压住——看起来像"数值错位"。 */
+.ft :deep(.el-input-number.ft-input) {
+  width: 100%;
+  min-width: 0;
+}
+
 .ft :deep(.ft-input .el-input__inner) {
   text-align: inherit;
 }

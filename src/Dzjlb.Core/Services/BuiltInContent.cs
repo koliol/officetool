@@ -80,9 +80,11 @@ public static class BuiltInContent
     /// <remarks>
     /// v2（2026-12-08）：按正式记录模板重做——水检测与供试品分两张表（粒/25ml 与 粒/容器），
     /// 补过程参数（进样器规格、吹风、静置、取样体积、预冲量），并加「其他粒径水平」可选表。
+    /// v3（2026-12-08）：**规程文字回到记录里**。参数从独立字段改回混排块内嵌控件——
+    /// 检验记录的文字是标准操作程序的一部分，只留空字段会让人看不出这一步在做什么。
     /// 已部署实例的旧记录保留自身 schema 快照，不受影响。
     /// </remarks>
-    public const int InsolubleParticlesVersion = 2;
+    public const int InsolubleParticlesVersion = 3;
 
     public const string InsolubleParticlesTemplateName = "不溶性微粒检查记录";
 
@@ -101,31 +103,55 @@ public static class BuiltInContent
       "title": "不溶性微粒检查记录",
       "sections": [
         {
-          "key": "basic",
-          "title": "方法、仪器与过程参数",
+          "key": "procedure",
+          "title": "方法与过程",
           "fields": [
-            { "key": "method", "label": "方法", "type": "select", "required": true, "options": [ "光阻法" ] },
-            { "key": "instrumentNo", "label": "仪器编号", "type": "text", "placeholder": "如 APSS-2000 / 内部分号" },
-            { "key": "syringeVolumeMl", "label": "进样器规格", "type": "number", "unit": "mL" },
-            { "key": "purgeMinutes", "label": "吹风时间", "type": "number", "unit": "min" },
-            { "key": "vialCount", "label": "供试品支数", "type": "number", "unit": "支" },
-            { "key": "standMinutes", "label": "静置脱气泡", "type": "number", "unit": "min" },
-            { "key": "waterDrawMl", "label": "每次吸取超纯水", "type": "number", "unit": "mL" },
-            { "key": "sampleDrawMl", "label": "供试品取样体积", "type": "number", "unit": "mL" },
-            { "key": "preflushMl", "label": "预冲量", "type": "number", "unit": "mL" }
-          ]
-        },
-        {
-          "key": "water",
-          "title": "水检测（粒/25ml：≥10μm 应 ≤25 粒，≥25μm 应 ≤5 粒）",
-          "fields": [
+            {
+              "key": "methodBlock",
+              "label": "方法与仪器",
+              "type": "mixed",
+              "content": "方法：{{method}}\n仪器：不溶性微粒仪 APSS-2000（编号：{{instrumentNo}}）",
+              "fields": [
+                { "key": "method", "label": "方法", "type": "select", "required": true, "options": [ "光阻法" ] },
+                { "key": "instrumentNo", "label": "仪器编号", "type": "text", "placeholder": "编号" }
+              ]
+            },
+            {
+              "key": "step1",
+              "label": "过程 1",
+              "type": "mixed",
+              "content": "1. 以下各项操作均在超净工作台中进行。将不溶性微粒检测仪置于超净工作台中，选择 {{syringeVolumeMl}} ml 规格进样器，吹风 {{purgeMinutes}} min 后开启不溶性微粒检测仪，关闭超净台吹风进行后续各项操作。",
+              "fields": [
+                { "key": "syringeVolumeMl", "label": "进样器规格", "type": "number", "unit": "ml" },
+                { "key": "purgeMinutes", "label": "吹风时间", "type": "number", "unit": "min" }
+              ]
+            },
+            {
+              "key": "step2",
+              "label": "过程 2",
+              "type": "mixed",
+              "content": "2. 供试品处理：取 {{vialCount}} 支供试品，小心缓慢转动 20 次，于超净台内小心开启瓶盖，并用酒精棉小心擦拭胶塞表面，用移液器小心合并供试品溶液置于预先洗净的西林瓶中，合并后小心缓慢转动 20 次使溶液混匀，静置 {{standMinutes}} min 脱气泡。",
+              "fields": [
+                { "key": "vialCount", "label": "供试品支数", "type": "number", "unit": "支" },
+                { "key": "standMinutes", "label": "静置时间", "type": "number", "unit": "min" }
+              ]
+            },
+            {
+              "key": "step3",
+              "label": "过程 3（水检测）",
+              "type": "mixed",
+              "content": "3. 水检测：取超纯水于合适的容器内直接置于取样器上，连续进样 6 次，每次吸取 {{waterDrawMl}} ml 超纯水，弃第一次测定数据，取后续 5 次测定数据平均值作为测定结果。要求每 25ml 水中，≥10μm 的不溶性微粒应 ≤25 粒，≥25μm 的不溶性微粒数应 ≤5 粒。",
+              "fields": [
+                { "key": "waterDrawMl", "label": "每次吸取超纯水", "type": "number", "unit": "ml" }
+              ]
+            },
             {
               "key": "waterItems",
               "label": "超纯水结果",
               "type": "table",
               "required": true,
               "minRows": 1,
-              "help": "连续进样 6 次、弃首次、取后 5 次平均值；单位 粒/25ml（仪器容器体积即 25mL）",
+              "help": "水与供试品可能在同一份 PDF，也可能分属两个文件；单位 粒/25ml（仪器容器体积即 25mL）",
               "columns": [
                 { "key": "sampleNo", "label": "样品", "type": "text" },
                 { "key": "ge2", "label": "≥2μm", "type": "number", "unit": "粒/25ml" },
@@ -133,20 +159,24 @@ public static class BuiltInContent
                 { "key": "ge25", "label": "≥25μm", "type": "number", "unit": "粒/25ml" },
                 { "key": "conform", "label": "是否符合规定", "type": "select", "options": [ "是", "否" ] }
               ]
-            }
-          ]
-        },
-        {
-          "key": "sample",
-          "title": "供试品检测（粒/容器）",
-          "fields": [
+            },
+            {
+              "key": "step4",
+              "label": "过程 4（供试品检测）",
+              "type": "mixed",
+              "content": "4. 供试品检测：取装有供试品溶液的西林瓶置于取样器上，进样时以手缓慢转动，使溶液均匀取样（避免取样针触底、避免产生气泡），由仪器抽取 {{sampleDrawMl}} ml 溶液，预冲量设置为 {{preflushMl}} ml，依法测定 4 次，弃第一次测定数据，取后续 3 次测定数据的平均值作为测定结果，根据取样体积与每个容器的标示装量体积，计算每个容器所含的微粒数。统计并记录每个容器中 ≥10μm、≥25μm、≥2μm 的微粒数。",
+              "fields": [
+                { "key": "sampleDrawMl", "label": "供试品取样体积", "type": "number", "unit": "ml" },
+                { "key": "preflushMl", "label": "预冲量", "type": "number", "unit": "ml" }
+              ]
+            },
             {
               "key": "items",
               "label": "逐容器结果",
               "type": "table",
               "required": true,
               "minRows": 1,
-              "help": "测定 4 次、弃首次、取后 3 次平均值；仪器已按标示装量设置，记录原值即可",
+              "help": "测定 4 次、弃首次、取后 3 次平均值；单位 粒/容器",
               "columns": [
                 { "key": "sampleNo", "label": "样品/容器", "type": "text" },
                 { "key": "ge2", "label": "≥2μm", "type": "number", "unit": "粒/容器" },
@@ -189,9 +219,9 @@ public static class BuiltInContent
     """;
 
     /// <summary>
-    /// 不溶性微粒的提取规则（v2：对应正式记录模板）。
+    /// 不溶性微粒的提取规则（v3：对应正式记录模板）。
     ///
-    /// 面向 APSS（LiQuilaz）的 Series Average Data Report。两条关键口径：
+    /// 面向 APSS（LiQuilaz）的 Series Average Data Report。三条关键口径：
     ///
     /// 1. **水与供试品可能在同一个 PDF，也可能各是一个 PDF**。同在一个文件时按样品名分流：
     ///    样品名命中「超纯水／纯化水／water」的进「水检测」表，其余进「供试品」表；
@@ -199,11 +229,14 @@ public static class BuiltInContent
     /// 2. **水表单位是 粒/25ml，仪器报的是 粒/容器**。实测水系列的容器体积恒为 25.00mL，
     ///    两者数值相同，因此直接取原值。这里**不做隐式折算**：一旦体积不是 25mL，
     ///    宁可让数值对不上被发现，也不能把折算过的数字当原始数据存档。
+    /// 3. **计数向上取整**（<c>"rounding": "ceil"</c>）：仪器给的是平均值（如 738.33），
+    ///    记录上按"不足一粒也算一粒"记整数 —— 取整方式显式写在规则里，
+    ///    不做隐式处理，否则别的报告类型会莫名其妙丢精度。
     /// </summary>
     public const string InsolubleParticlesRule = """
     {
       "templateCode": "INSOLUBLE_PARTICLES",
-      "version": 2,
+      "version": 3,
       "targets": [
         {
           "field": "waterItems",
@@ -213,6 +246,7 @@ public static class BuiltInContent
             {
               "type": "seriesAverages",
               "includeSamplePattern": "超纯水|纯化水|\\bwater\\b",
+              "rounding": "ceil",
               "channels": { "2": "ge2", "10": "ge10", "25": "ge25" },
               "columns": {
                 "projectNo": "",
@@ -234,6 +268,7 @@ public static class BuiltInContent
             {
               "type": "seriesAverages",
               "excludeSamplePattern": "超纯水|纯化水|\\bwater\\b",
+              "rounding": "ceil",
               "channels": { "2": "ge2", "10": "ge10", "25": "ge25" },
               "columns": {
                 "projectNo": "",

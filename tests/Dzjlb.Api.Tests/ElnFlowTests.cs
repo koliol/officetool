@@ -283,7 +283,7 @@ public sealed class ElnFlowTests
         var corrected = JsonDocument.Parse($$"""
         {
           "method": "光阻法",
-          "waterItems": [ { "sampleNo": "water", "ge2": "7.20", "ge10": "0.30", "ge25": "0.00" } ],
+          "waterItems": [ { "sampleNo": "water", "ge2": "8", "ge10": "2", "ge25": "0" } ],
           "items": {{byField["items"].Value.GetRawText()}},
           "result": "符合规定"
         }
@@ -292,7 +292,7 @@ public sealed class ElnFlowTests
         var revised = await h.Records.SaveDraftAsync(record.Id, corrected, "超纯水 ≥10μm 录入有误");
         Assert.Equal(RecordStatus.Submitted, Enum.Parse<RecordStatus>(revised.Status));
         Assert.Equal(1, revised.Revision);
-        Assert.Equal("0.30", revised.Data.GetProperty("waterItems")[0].GetProperty("ge10").GetString());
+        Assert.Equal("2", revised.Data.GetProperty("waterItems")[0].GetProperty("ge10").GetString());
 
         var revisions = await h.Records.GetRevisionsAsync(record.Id);
         Assert.Single(revisions);
@@ -303,7 +303,7 @@ public sealed class ElnFlowTests
             .SingleAsync(r => r.RecordId == record.Id && r.Revision == 1);
         using var snapshotDoc = JsonDocument.Parse(snapshot.DataJson);
         Assert.Equal(
-            "0.20",
+            "1",
             snapshotDoc.RootElement.GetProperty("waterItems")[0].GetProperty("ge10").GetString());
 
         // 内容没变时不该产生空修订
