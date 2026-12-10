@@ -401,4 +401,40 @@ public sealed class ElnFlowTests
         await Assert.ThrowsAsync<ConflictException>(() =>
             h.Records.SaveDraftAsync(record.Id, JsonDocument.Parse("{}").RootElement.Clone()));
     }
+
+    /// <summary>
+    /// 模块增减：只改本记录的结构快照，模板定义不动。
+    /// 这条链路没有 UI 可看，只能靠断言——快照变了、模板没变，才算对。
+    /// </summary>
+    [Fact]
+    public async Task 修改记录可增减模块_只改快照不改模板()
+    {
+        using var h = new Harness();
+        var seed = await h.SeedAsync();
+        var record = await h.CreateRecordAsync(seed.Template);
+
+        var templateBefore = (await h.Db.FormTemplates.FindAsync(seed.Template.TemplateId))!.SchemaJson;
+        var allModules = RecordModuleFilter.Modules(templateBefore);
+
+        Assert.True(allModules.Count >= 2, "内置模板应至少有两个模块，否则测不出裁剪效果");
+
+        var keep = allModules[0].Key;
+
+        await h.Records.SaveDraftAsync(
+            record.Id,
+            JsonDocument.Parse("{}").RootElement.Clone(),
+            "只保留一个模块",
+            [keep]);
+
+        var saved = await h.Db.FormRecords.FindAsync(record.Id);
+        var modules = RecordModuleFilter.Modules(saved!.TemplateSchemaJson);
+
+        Assert.Equal([keep], modules.Select(m => m.Key));
+        Assert.Contains(keep, saved.EnabledModulesJson, StringComparison.Ordinal);
+
+        // 模板定义必须原样：改记录不能回写模板
+        var templateAfter = (await h.Db.FormTemplates.FindAsync(seed.Template.TemplateId))!.SchemaJson;
+        Assert.Equal(templateBefore, templateAfter);
+    }
+
 }
