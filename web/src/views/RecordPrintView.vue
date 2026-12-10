@@ -91,6 +91,8 @@ function mixedSegments(field) {
     parts.push({
       value: displayScalar(child ?? { type: 'text' }, valueOf(match[1])),
       placeholder: child?.label ?? match[1],
+      // 带上字段定义：句内值同样要能留白手写、按类型分宽度档
+      field: child,
     })
 
     lastIndex = pattern.lastIndex
@@ -166,8 +168,16 @@ onMounted(load)
               <p class="mixed-text">
                 <template v-for="(part, index) in mixedSegments(field)" :key="index">
                   <span v-if="part.text !== undefined">{{ part.text }}</span>
-                  <span v-else class="mixed-value" :class="{ 'is-empty': !part.value }">
-                    {{ part.value || '　' }}
+                  <span
+                    v-else
+                    class="mixed-value"
+                    :class="{
+                      'is-empty': !part.value || part.field?.printBlank,
+                      'is-wide': isWideField(part.field),
+                      'is-narrow': !isWideField(part.field),
+                    }"
+                  >
+                    {{ part.field?.printBlank ? '　' : (part.value || '　') }}
                   </span>
                 </template>
               </p>
@@ -329,6 +339,14 @@ onMounted(load)
 
 /* 横线长度按字段类型分档：文字类（批号/编号/SN）要写得下，
    数值类（μl/℃/min）够用即可；rpm 这类数值实际要写 4~5 位，按文字档处理。 */
+.mixed-value.is-wide {
+  min-width: 150px;
+}
+
+.mixed-value.is-narrow {
+  min-width: 56px;
+}
+
 .field-value.is-wide {
   min-width: 150px;
 }
