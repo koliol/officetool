@@ -140,36 +140,6 @@ onMounted(load)
     <el-empty v-if="error" :description="error" />
 
     <div v-else-if="record" class="print-page">
-      <header class="doc-head">
-        <h1 class="doc-title">检验记录</h1>
-        <p class="doc-sub">{{ record.templateName }}（模板 v{{ record.templateVersion }}）</p>
-      </header>
-
-      <table class="meta">
-        <tbody>
-          <tr>
-            <th>记录号</th>
-            <td class="mono">{{ record.recordNo }}</td>
-            <th>状态</th>
-            <td>{{ statusText }}<template v-if="record.revision"> · 第 {{ record.revision }} 次修订</template></td>
-          </tr>
-          <tr>
-            <th>项目</th>
-            <td>{{ record.project }}</td>
-            <th>检项</th>
-            <td>{{ record.check }}</td>
-          </tr>
-          <tr>
-            <th>创建</th>
-            <td>{{ formatTime(record.createdAt) }} {{ record.createdBy || '' }}</td>
-            <th>提交</th>
-            <td>
-              {{ record.submittedAt ? `${formatTime(record.submittedAt)} ${record.submittedBy || ''}` : '—' }}
-            </td>
-          </tr>
-        </tbody>
-      </table>
-
       <section v-for="section in schema.sections" :key="section.key" class="doc-section">
         <h2 class="section-title">{{ section.title }}</h2>
 
@@ -220,14 +190,6 @@ onMounted(load)
         </div>
       </section>
 
-      <section class="sign-block">
-        <p class="sign-line">
-          <span class="sign-item">检验人：<span class="sign-slot">{{ record.updatedBy || record.createdBy || '' }}</span></span>
-          <span class="sign-item">复核人：<span class="sign-slot">&nbsp;</span></span>
-          <span class="sign-item">日期：<span class="sign-slot">{{ formatTime(record.updatedAt) }}</span></span>
-        </p>
-        <p class="sign-hint">本页由 DZJLB 检验记录系统生成 · 记录号 {{ record.recordNo }}</p>
-      </section>
     </div>
   </div>
 </template>
