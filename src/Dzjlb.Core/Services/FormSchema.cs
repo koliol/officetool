@@ -255,9 +255,19 @@ public static partial class FormSchema
         var rowLabels = new List<string>();
         var computedRows = new List<TableComputedRow>();
 
-        if (type == "select" && options.Count == 0)
+        // 下拉字段的选项可以写死，也可以声明「来自台账」（如仪器型号 / 编号）。
+        // 后者是必须的：写死的话每添一台仪器就要改一遍所有模板，改漏的会静默沿用旧清单。
+        var optionsFrom = ReadString(element, "optionsFrom").Trim();
+
+        if (optionsFrom.Length > 0 && optionsFrom is not ("instruments.model" or "instruments.no"))
         {
-            errors.Add($"{path}（{label}）是下拉字段，必须提供 options。");
+            errors.Add($"{path}.optionsFrom 不支持：{optionsFrom}（可选 instruments.model / instruments.no）");
+            failed = true;
+        }
+
+        if (type == "select" && options.Count == 0 && optionsFrom.Length == 0)
+        {
+            errors.Add($"{path}（{label}）是下拉字段，必须提供 options 或 optionsFrom。");
             failed = true;
         }
 
@@ -415,7 +425,8 @@ public static partial class FormSchema
             ReadString(element, "content"),
             rowLabels,
             computedRows,
-            ReadVisibility(element, path, errors));
+            ReadVisibility(element, path, errors),
+            optionsFrom);
     }
 
     /// <summary>解析显示条件（visibleWhen）。引用的字段是否存在，在表格之外不便校验，运行时按"取不到值=不显示"处理。</summary>
@@ -800,7 +811,8 @@ public sealed record FormField(
     string Content = "",
     IReadOnlyList<string>? RowLabels = null,
     IReadOnlyList<TableComputedRow>? ComputedRows = null,
-    FieldVisibility? VisibleWhen = null)
+    FieldVisibility? VisibleWhen = null,
+    string OptionsFrom = "")
 {
     public bool IsTable => Type == "table";
 
