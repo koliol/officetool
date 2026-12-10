@@ -426,7 +426,8 @@ public static partial class FormSchema
             rowLabels,
             computedRows,
             ReadVisibility(element, path, errors),
-            optionsFrom);
+            optionsFrom,
+            ReadBool(element, "printBlank"));
     }
 
     /// <summary>解析显示条件（visibleWhen）。引用的字段是否存在，在表格之外不便校验，运行时按"取不到值=不显示"处理。</summary>
@@ -812,12 +813,20 @@ public sealed record FormField(
     IReadOnlyList<string>? RowLabels = null,
     IReadOnlyList<TableComputedRow>? ComputedRows = null,
     FieldVisibility? VisibleWhen = null,
-    string OptionsFrom = "")
+    string OptionsFrom = "",
+    bool PrintBlank = false)
 {
     public bool IsTable => Type == "table";
 
     /// <summary>混合块：一段文字 + 内嵌控件（content 里用 {{key}} 占位）</summary>
     public bool IsMixed => Type == "mixed";
+
+    /// <summary>
+    /// 打印留白：即使填了值也不打印，留出横线手写。
+    /// 用于仪器编号、色谱柱编号这类"必须现场手写"的内容——
+    /// 系统里选一次是为了省事，纸上仍以手写为准。
+    /// </summary>
+    public bool IsPrintBlank => PrintBlank;
 
     public IReadOnlyList<FormField> Fields => Children ?? [];
 

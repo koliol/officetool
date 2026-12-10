@@ -44,6 +44,16 @@ function isEmpty(value) {
   return value === '' || value === undefined || value === null
 }
 
+/**
+ * 横线宽度档：文字类（批号/编号/SN）与 rpm 需要写得下，
+ * 其余数值（μl/℃/min）保持窄档。按字段类型与单位推断，
+ * 不逐字段配置——否则每加一个模板就要再调一次宽度。
+ */
+function isWideField(field) {
+  if (field?.type !== 'number') return true
+  return String(field?.unit ?? '').toLowerCase() === 'rpm'
+}
+
 function displayScalar(field, value) {
   if (isEmpty(value)) return ''
 
@@ -182,8 +192,15 @@ onMounted(load)
             <!-- 其余：标签 + 下划线值 -->
             <div v-else class="print-field">
               <span class="field-label">{{ field.label }}</span>
-              <span class="field-value" :class="{ 'is-empty': isEmpty(valueOf(field.key)) }">
-                {{ displayScalar(field, valueOf(field.key)) || '　' }}
+              <span
+                class="field-value"
+                :class="{
+                  'is-empty': isEmpty(valueOf(field.key)) || field.printBlank,
+                  'is-wide': isWideField(field),
+                  'is-narrow': !isWideField(field),
+                }"
+              >
+                {{ field.printBlank ? '　' : (displayScalar(field, valueOf(field.key)) || '　') }}
               </span>
             </div>
           </template>
@@ -308,6 +325,16 @@ onMounted(load)
   margin: 0;
   color: #334155;
   white-space: nowrap;
+}
+
+/* 横线长度按字段类型分档：文字类（批号/编号/SN）要写得下，
+   数值类（μl/℃/min）够用即可；rpm 这类数值实际要写 4~5 位，按文字档处理。 */
+.field-value.is-wide {
+  min-width: 150px;
+}
+
+.field-value.is-narrow {
+  min-width: 56px;
 }
 
 .field-value,
