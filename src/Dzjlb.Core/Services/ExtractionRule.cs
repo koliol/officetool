@@ -246,9 +246,38 @@ public static partial class ExtractionRule
                     ReadStringMap(element, "columns"));
             }
 
+            case "namedpeakspivot":
+            {
+                if (!isTable)
+                {
+                    throw new InvalidRuleException($"{path}（namedPeaksPivot）只能用于 kind=table 的目标。");
+                }
+
+                var sampleLabel = ReadString(element, "sampleLabel");
+
+                if (string.IsNullOrWhiteSpace(sampleLabel))
+                {
+                    throw new InvalidRuleException($"{path}（namedPeaksPivot）必须提供 sampleLabel。");
+                }
+
+                var columns = ReadStringMap(element, "columns");
+
+                if (columns.Count == 0)
+                {
+                    throw new InvalidRuleException($"{path}（namedPeaksPivot）必须提供 columns（峰名 → 列 key）。");
+                }
+
+                return new NamedPeaksPivotExtractor(
+                    sampleLabel,
+                    ReadStringArray(element, "sampleStopLabels"),
+                    ReadString(element, "unnamedLabel"),
+                    columns,
+                    ReadString(element, "sampleColumn"));
+            }
+
             default:
                 throw new InvalidRuleException(
-                    $"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows / seriesAverages / namedPeaks）");
+                    $"{path}.type 不支持：{type}（可选 labelValue / regex / tableRows / seriesAverages / namedPeaks / namedPeaksPivot）");
         }
     }
 
@@ -471,6 +500,21 @@ public sealed record NamedPeaksExtractor(
     string UnnamedLabel,
     IReadOnlyDictionary<string, string> Columns) : FieldExtractor;
 
+/// <summary>
+/// 峰表转置：把「一个糖型一行」的峰表，压成「一个样品一行、糖型做列」。
+///
+/// 为什么需要它：糖型记录一行一个样品（样品数不受限），而仪器峰表是一条峰一行。
+/// 只有列在 <paramref name="PeakColumns"/> 里的峰名会落到对应列；
+/// 未列入的命名峰**不进记录**，未命名峰合计落到 <paramref name="UnnamedColumn"/>。
+/// 这条边界是业务定的：模板只有这十几个糖型，硬塞进来反而让记录与纸质表对不上。
+/// </summary>
+public sealed record NamedPeaksPivotExtractor(
+    string SampleLabel,
+    IReadOnlyList<string> SampleStopLabels,
+    string UnnamedLabel,
+    IReadOnlyDictionary<string, string> PeakColumns,
+    string SampleColumn) : FieldExtractor;
+
 /// <summary>一个字段的抽取结果。</summary>
 public sealed record ExtractedField(
     string FieldKey,
@@ -654,6 +698,28 @@ public static class ExtractionEngine
                     }
 
                     // 片段给用户看「这一行是从哪来的」：把该行的非空列拼成一行。
+                    var snippets = rows
+                        .Take(10)
+                        .Select(row => string.Join(" | ", row.Where(kv => kv.Value.Length > 0)
+                            .Select(kv => $"{kv.Key}={kv.Value}")));
+
+                    return new ExtractedField(
+                        target.Field,
+                        DisplayLabel(target),
+                        JsonSerializer.SerializeToElement(rows),
+                        string.Join("\n", snippets),
+                        0.9);
+                }
+
+                case NamedPeaksPivotExtractor pivot:
+                {
+                    var rows = ExtractNamedPeaksPivot(pivot, lines, warnings);
+
+                    if (rows.Count == 0)
+                    {
+                        continue;
+                    }
+
                     var snippets = rows
                         .Take(10)
                         .Select(row => string.Join(" | ", row.Where(kv => kv.Value.Length > 0)
@@ -1077,6 +1143,80 @@ public static class ExtractionEngine
     /// <c>pct</c> 必带小数且 ≤100。少任何一条，坐标轴上的
     /// <c>200.00 150.00 100.00 …</c> 也会被当成峰。
     /// </summary>
+    /// <summary>把「一峰一行」转成「一样品一行」：模板列只收约定的糖型，其余命名峰不进记录。</summary>
+    private static List<Dictionary<string, string>> ExtractNamedPeaksPivot(
+        NamedPeaksPivotExtractor pivot,
+        IReadOnlyList<string> lines,
+        List<string> warnings)
+    {
+        // 复用峰表解析：先用"默认列名"跑一遍，再按映射转置
+        var flat = ExtractNamedPeaks(
+            new NamedPeaksExtractor(pivot.SampleLabel, pivot.SampleStopLabels, pivot.UnnamedLabel,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)),
+            lines,
+            warnings);
+
+        var sampleColumn = string.IsNullOrWhiteSpace(pivot.SampleColumn) ? "sampleName" : pivot.SampleColumn;
+        var result = new List<Dictionary<string, string>>();
+        var bySample = new Dictionary<string, Dictionary<string, string>>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var row in flat)
+        {
+            var sample = row.GetValueOrDefault("sampleName", string.Empty);
+
+            if (!bySample.TryGetValue(sample, out var target))
+            {
+                target = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
+                {
+                    [sampleColumn] = sample,
+                };
+
+                bySample[sample] = target;
+                result.Add(target);
+            }
+
+            var name = row.GetValueOrDefault("peakName", string.Empty);
+            var percent = row.GetValueOrDefault("areaPct", string.Empty);
+
+            if (string.Equals(name, string.IsNullOrWhiteSpace(pivot.UnnamedLabel) ? "未命名峰合计" : pivot.UnnamedLabel,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (pivot.PeakColumns.TryGetValue(name, out var columnKey))
+            {
+                target[columnKey] = percent;
+            }
+        }
+
+        // 未列入模板的命名峰不能丢：它们与未命名峰一起，落在差额列里
+        // （Others = 100 − 已列糖型之和）。这一点必须每行都算，否则少掉的
+        // 那部分在记录上完全看不出来 —— 合计不会报警，只有对不上 100 时才露馅。
+        if (pivot.PeakColumns.TryGetValue("__unnamed__", out var othersKey))
+        {
+            foreach (var target in result)
+            {
+                var mapped = pivot.PeakColumns
+                    .Where(pair => pair.Key != "__unnamed__")
+                    .Select(pair => decimal.TryParse(
+                        target.GetValueOrDefault(pair.Value, string.Empty),
+                        NumberStyles.Number, CultureInfo.InvariantCulture, out var v) ? v : (decimal?)null)
+                    .Where(v => v.HasValue)
+                    .Sum(v => v!.Value);
+
+                var hasAny = pivot.PeakColumns.Any(pair => pair.Key != "__unnamed__" && target.ContainsKey(pair.Value));
+
+                if (hasAny)
+                {
+                    target[othersKey] = (100m - mapped).ToString("0.###", CultureInfo.InvariantCulture);
+                }
+            }
+        }
+
+        return result;
+    }
+
     private static List<Dictionary<string, string>> ExtractNamedPeaks(
         NamedPeaksExtractor extractor,
         IReadOnlyList<string> lines,
