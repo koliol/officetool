@@ -102,7 +102,6 @@ public sealed partial class FormTemplateService(
         {
             throw new ConflictException($"模板编码已被占用：{code}");
         }
-
         var schemaJson = NormalizeSchemaJson(request.Schema);
 
         var validation = FormSchema.Validate(schemaJson);
@@ -134,6 +133,87 @@ public sealed partial class FormTemplateService(
         await _logs.WriteAsync("新建表单模板", $"{template.Code}（{template.Name}）", success: true, ct: ct);
 
         return ToDto(template);
+    }
+
+    /// <summary>
+    /// 按 code 幂等导入：不存在则新建，存在则覆盖为新版本。
+    ///
+    /// 面向"技能生成 → 接口导入"这条链：生成规则一改就要重跑，
+    /// 若每次都撞 code 冲突，迭代一次就要人工删一次模板，没人会愿意用。
+    /// 内置模板（IsBuiltIn）一律拒绝覆盖 —— 它们由程序负责播种与升级。
+    /// </summary>
+    public async Task<(FormTemplateDto Dto, bool Created)> ImportAsync(
+        SaveFormTemplateRequest request,
+        CancellationToken ct = default)
+    {
+        var actor = await RequireTemplateMaintainerAsync("导入模板", ct);
+
+        var code = NormalizeCode(request.Code, request.Name);
+        var name = RequireName(request.Name);
+        var schemaJson = NormalizeSchemaJson(request.Schema);
+
+        var validation = FormSchema.Validate(schemaJson);
+
+        if (!validation.IsValid)
+        {
+            throw new BadRequestException("表单定义不合法：" + string.Join("；", validation.Errors));
+        }
+
+        var now = DateTime.Now;
+        var existing = await _db.FormTemplates.FirstOrDefaultAsync(t => t.Code == code, ct);
+
+        if (existing is null)
+        {
+            var created = new FormTemplate
+            {
+                Code = code,
+                Name = name,
+                Category = request.Category?.Trim() ?? string.Empty,
+                Description = request.Description?.Trim() ?? string.Empty,
+                Version = 1,
+                SchemaJson = schemaJson,
+                IsEnabled = request.IsEnabled ?? true,
+                IsBuiltIn = false,
+                CreatedAt = now,
+                UpdatedAt = now,
+                UpdatedBy = actor,
+            };
+
+            _db.FormTemplates.Add(created);
+            await _db.SaveChangesAsync(ct);
+
+            await _logs.WriteAsync("导入表单模板（新建）", $"{created.Code}（{created.Name}）", success: true, ct: ct);
+
+            return (ToDto(created), true);
+        }
+
+        if (existing.IsBuiltIn)
+        {
+            throw new ConflictException($"内置模板不允许通过导入覆盖：{code}");
+        }
+
+        existing.Name = name;
+        existing.SchemaJson = schemaJson;
+        existing.Category = request.Category?.Trim() ?? existing.Category;
+        existing.Description = request.Description?.Trim() ?? existing.Description;
+        existing.Version += 1;
+        existing.UpdatedAt = now;
+        existing.UpdatedBy = actor;
+
+        if (request.IsEnabled is { } enabled)
+        {
+            existing.IsEnabled = enabled;
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        await _logs.WriteAsync(
+            "导入表单模板（更新）",
+            $"{existing.Code}（{existing.Name}）v{existing.Version}",
+            success: true,
+            ct: ct);
+
+        return (ToDto(existing), false);
     }
 
     public async Task<FormTemplateDto> UpdateAsync(int id, SaveFormTemplateRequest request, CancellationToken ct = default)

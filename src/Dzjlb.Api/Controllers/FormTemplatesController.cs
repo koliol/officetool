@@ -37,6 +37,22 @@ public sealed class FormTemplatesController(FormTemplateService templates) : Con
         return CreatedAtAction(nameof(Get), new { id = created.Id }, created);
     }
 
+    /// <summary>
+    /// 按 code 幂等导入：这是「技能生成 → 导入」链的入口。
+    /// 同一份模板重跑导入会被更新成新版本，而不是撞冲突。
+    /// </summary>
+    [HttpPost("import")]
+    public async Task<ActionResult<FormTemplateDto>> Import(
+        [FromBody] SaveFormTemplateRequest request,
+        CancellationToken ct)
+    {
+        var (dto, created) = await _templates.ImportAsync(request, ct);
+
+        return created
+            ? CreatedAtAction(nameof(Get), new { id = dto.Id }, dto)
+            : Ok(dto);
+    }
+
     [HttpPut("{id:int}")]
     public Task<FormTemplateDto> Update(int id, [FromBody] SaveFormTemplateRequest request, CancellationToken ct) =>
         _templates.UpdateAsync(id, request, ct);
