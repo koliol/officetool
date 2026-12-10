@@ -437,4 +437,46 @@ public sealed class ElnFlowTests
         Assert.Equal(templateBefore, templateAfter);
     }
 
+
+    /// <summary>
+    /// 已提交状态下改模块 = 一次结构修订：必须留下**改之前**的结构快照。
+    /// 只存数据不存结构的话，事后答不出"那一版该有哪些模块"，追溯只剩一半。
+    /// </summary>
+    [Fact]
+    public async Task 已提交记录改模块应留下结构修订()
+    {
+        using var h = new Harness();
+        var seed = await h.SeedAsync();
+        var record = await h.CreateRecordAsync(seed.Template);
+
+        var entity = (await h.Db.FormRecords.FindAsync(record.Id))!;
+        var schemaBefore = entity.TemplateSchemaJson;
+
+        // 直接置为已提交：这条分支只看状态，不必真跑完整个提交链路
+        entity.Status = RecordStatus.Submitted;
+        await h.Db.SaveChangesAsync();
+
+        var allModules = RecordModuleFilter.Modules(schemaBefore);
+        Assert.True(allModules.Count >= 2, "内置模板应至少有两个模块，否则测不出结构变化");
+
+        await h.Records.SaveDraftAsync(
+            record.Id,
+            JsonDocument.Parse("{}").RootElement.Clone(),
+            "停用部分模块",
+            [allModules[0].Key]);
+
+        var saved = (await h.Db.FormRecords.FindAsync(record.Id))!;
+        var revisions = await h.Db.RecordRevisions
+            .Where(r => r.RecordId == record.Id)
+            .OrderBy(r => r.Revision)
+            .ToListAsync();
+
+        var revision = Assert.Single(revisions);
+        Assert.Equal(1, saved.Revision);
+        Assert.Equal(schemaBefore, revision.SchemaJson);
+
+        // 修订里存的是改前的结构：模块数应比裁剪后的多
+        Assert.True(RecordModuleFilter.Modules(revision.SchemaJson).Count > allModules.Count - 1);
+    }
+
 }
