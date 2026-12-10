@@ -95,6 +95,12 @@ public class FormRecord
     /// <summary>创建时的 schema 快照。</summary>
     public string TemplateSchemaJson { get; set; } = "{}";
 
+    /// <summary>
+    /// 本记录启用的模块（section key，JSON 数组）。空 = 全部启用（老记录无此字段时的语义）。
+    /// 与快照配套：快照是按启用集裁剪后的结构，两者必须同时看才有意义。
+    /// </summary>
+    public string EnabledModulesJson { get; set; } = "[]";
+
     public int ProjectId { get; set; }
 
     public int CheckId { get; set; }
