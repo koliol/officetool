@@ -37,9 +37,17 @@ public sealed partial class FormTemplateService(
         string? keyword,
         string? category,
         bool includeDisabled,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        int? projectId = null)
     {
         var query = _db.FormTemplates.AsNoTracking();
+
+        // 项目专属模板只在项目内可见；平台模板全项目可用。
+        // 少了这一层，"选错模板"就是必然——列表里混着别人项目的记录格式。
+        if (projectId is { } scoped)
+        {
+            query = query.Where(t => t.Scope == "Platform" || t.ProjectId == scoped);
+        }
 
         if (!includeDisabled)
         {
@@ -122,6 +130,7 @@ public sealed partial class FormTemplateService(
             SchemaJson = schemaJson,
             IsEnabled = request.IsEnabled ?? true,
             IsBuiltIn = false,
+            ProjectId = request.ProjectId,
             CreatedAt = now,
             UpdatedAt = now,
             UpdatedBy = actor,

@@ -41,7 +41,9 @@ public sealed record SaveFormTemplateRequest(
     string? Category,
     string? Description,
     JsonElement Schema,
-    bool? IsEnabled);
+    bool? IsEnabled,
+    string? Scope = null,
+    int? ProjectId = null);
 
 public sealed record CopyFormTemplateRequest(string? Code, string? Name);
 
