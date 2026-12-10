@@ -36,8 +36,10 @@ public static class RecordDataValidator
             return ["记录内容必须是 JSON 对象。"];
         }
 
-        // 分组容器本身不存值，真正要校验的是它的子字段（摊平后 key 仍在顶层）
-        foreach (var field in FormDefinition.Flatten(schema.Sections.SelectMany(s => s.Fields)))
+        // 分组容器本身不存值，真正要校验的是它的子字段（摊平后 key 仍在顶层）。
+        // 注意按"可见性"递归：混排块被隐藏时，它里面的控件也必须一起跳过，
+        // 否则用户会被一个看不见的必填输入框卡住。
+        foreach (var field in VisibleFields(schema.Sections.SelectMany(s => s.Fields), data))
         {
             var present = data.TryGetProperty(field.Key, out var value) && IsMeaningful(value);
 
@@ -221,6 +223,53 @@ public static class RecordDataValidator
         JsonValueKind.Array => value.GetArrayLength() > 0,
         _ => true,
     };
+
+    /// <summary>
+    /// 摊平字段并按显示条件过滤：容器（混排块 / 分组）隐藏时，子字段一并不参与校验。
+    /// 取不到控制字段的值时按"不显示"处理 —— 与前端一致。
+    /// </summary>
+    private static IEnumerable<FormField> VisibleFields(IEnumerable<FormField> fields, JsonElement data)
+    {
+        foreach (var field in fields)
+        {
+            if (!IsVisible(field, data))
+            {
+                continue;
+            }
+
+            if (!field.IsTable && field.Fields.Count > 0)
+            {
+                foreach (var child in VisibleFields(field.Fields, data))
+                {
+                    yield return child;
+                }
+
+                continue;
+            }
+
+            yield return field;
+        }
+    }
+
+    /// <summary>
+    /// 字段的显示条件是否满足。
+    /// </summary>
+    private static bool IsVisible(FormField field, JsonElement data)
+    {
+        if (field.VisibleWhen is not { } visibility)
+        {
+            return true;
+        }
+
+        if (!data.TryGetProperty(visibility.Field, out var control))
+        {
+            return false;
+        }
+
+        var text = AsText(control);
+
+        return visibility.Values.Contains(text, StringComparer.Ordinal);
+    }
 
     private static string AsText(JsonElement value) => value.ValueKind switch
     {

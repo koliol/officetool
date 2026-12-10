@@ -18,6 +18,8 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   /** 打印/只读形态：不渲染输入控件，按纯文本输出 */
   print: { type: Boolean, default: false },
+  /** 整条记录的数据：计算列要取记录级参数（如参比品浓度） */
+  record: { type: Object, default: () => ({}) },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -271,11 +273,80 @@ function formatNumber(value) {
 }
 
 function display(row, column) {
+  if (column.computation) return formatNumber(computedColumnValue(row, column))
+
   const value = row?.[column.key]
 
   if (column.type === 'checkbox') return value ? '☑' : '☐'
   if (column.type === 'number') return formatNumber(value === '' ? '' : Number(value))
   return value === undefined || value === null ? '' : String(value)
+}
+
+/**
+ * 计算列（外标法）：
+ *   供试品表达量 = 供试品峰面积 ÷ 参比品峰面积 × 参比浓度 × 稀释倍数 × (参比消光系数 ÷ 供试品消光系数)
+ *
+ * 参比行由模板配置的正则匹配（如 ^Rf）。参比浓度是记录级字段（混合块里的输入框）。
+ * 任一必需输入为空就返回空 —— 空表示"算不出来"，与 0 是两件事。
+ */
+function computedColumnValue(row, column) {
+  const c = column.computation
+  if (!c || !row) return ''
+
+  // 按行横向求和：一行一个样品时，合计 = 该行若干糖型列相加（缺值跳过，不当作 0）
+  if (c.op === 'sumcolumns') {
+    const keys = Array.isArray(c.sumColumns) ? c.sumColumns : []
+    let sum = 0
+    let seen = 0
+
+    for (const key of keys) {
+      const value = toNumber(row[key])
+      if (value === null) continue
+      sum += value
+      seen += 1
+    }
+
+    if (seen === 0) return ''
+
+    const decimals = Number.isInteger(c.decimals) ? c.decimals : -1
+    return roundValue(sum, c.rounding, decimals)
+  }
+
+  const matcher = new RegExp(c.refMatch, 'i')
+  const ref = rows.value.find((r) => matcher.test(String(r?.[c.refColumn] ?? '')))
+  if (!ref) return ''
+
+  const area = toNumber(row[c.peakArea])
+  const refArea = toNumber(ref[c.peakArea])
+  const concentration = toNumber(props.record?.[c.refConcentration])
+
+  if (area === null || refArea === null || concentration === null || refArea === 0) return ''
+
+  let dilution = 1
+  if (c.dilution) {
+    const parsed = toNumber(row[c.dilution])
+    if (parsed === null) return ''
+    dilution = parsed
+  }
+
+  // 消光系数缺省按两者相同处理（比值 1）：多数项目确实相同，不能因为没填就不出结果
+  let extinctionRatio = 1
+  if (c.extinction) {
+    const own = toNumber(row[c.extinction])
+    const reference = toNumber(ref[c.extinction])
+    if (own !== null && reference !== null && own !== 0) {
+      extinctionRatio = reference / own
+    }
+  }
+
+  return (area / refArea) * concentration * dilution * extinctionRatio
+}
+
+/** 空串/非数字都返回 null：Number('') === 0 会把"没填"当成 0 参与计算。 */
+function toNumber(value) {
+  if (value === '' || value === null || value === undefined) return null
+  const number = Number(value)
+  return Number.isFinite(number) ? number : null
 }
 
 // ── Excel 粘贴 ────────────────────────────────────────────────────────
@@ -467,6 +538,11 @@ defineExpose({ applyGrid, parseTsv })
             @paste="onPaste($event, rowIndex, columnIndex)"
           >
             <template v-if="print">
+              <span class="ft-value">{{ display(row, column) }}</span>
+            </template>
+
+            <template v-else-if="column.computation">
+              <!-- 计算列：由其他单元格算出，界面上只读（空 = 输入不全，算不出来） -->
               <span class="ft-value">{{ display(row, column) }}</span>
             </template>
 

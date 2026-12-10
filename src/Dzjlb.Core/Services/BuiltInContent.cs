@@ -75,7 +75,17 @@ public static class BuiltInContent
             GlycanTypeTemplateSchema,
             string.Empty,
             string.Empty,
-            "（暂未配置提取规则：Empower 峰表到糖型行的映射待真实报告确认后补充）",
+            "（暂未配置提取规则：Empower 峰表到糖型行映射待真实报告确认后补充）",
+            string.Empty,
+            GlycanTypeVersion),
+        new(
+            ExpressionTemplateCode,
+            ExpressionTemplateName,
+            "ProA-HPLC 表达量记录：一个模板承载平台 1/2 × 参比品已有/需制备四种变体，表达量按外标法自动计算。",
+            ExpressionTemplateSchema,
+            string.Empty,
+            string.Empty,
+            "（暂未配置提取规则：Empower ProA-HPLC 报告样本尚未提供）",
             string.Empty,
             1),
     ];
@@ -747,6 +757,12 @@ public static class BuiltInContent
     public const string GlycanTypeTemplateName = "糖型分析记录（HILIC-FLR-UPLC）";
 
     /// <summary>
+    /// v1 为「糖型竖排 + 3 个样品列」；v2 改为「一行一个样品」——
+    /// 糖型一次可能做几十个样品，固定样品列在第 4 个样品起就用不了了。
+    /// </summary>
+    public const int GlycanTypeVersion = 2;
+
+    /// <summary>
     /// 糖型分析记录的表单定义（依据《糖型模板.docx》）。
     ///
     /// 三处结构上的关键点：
@@ -758,6 +774,7 @@ public static class BuiltInContent
     /// 3. 系统适用性表固定 3 针 + 平均值/RSD/RSD 修约，用同一套计算行表达。
     /// </summary>
     public const string GlycanTypeTemplateSchema = """
+
     {
       "title": "糖型分析记录（HILIC-FLR-UPLC）",
       "sections": [
@@ -771,8 +788,20 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "一、方法：{{method}}\n二、仪器、设备及软件：Waters Acquity H-Class FLR UPLC 系统（编号：{{instrumentNo}}），真空离心浓缩仪，金属浴，溶液过滤器，Empower3 软件",
               "fields": [
-                { "key": "method", "label": "方法", "type": "select", "required": true, "options": [ "HILIC-FLR-UPLC" ] },
-                { "key": "instrumentNo", "label": "系统编号", "type": "text" }
+                {
+                  "key": "method",
+                  "label": "方法",
+                  "type": "select",
+                  "required": true,
+                  "options": [
+                    "HILIC-FLR-UPLC"
+                  ]
+                },
+                {
+                  "key": "instrumentNo",
+                  "label": "系统编号",
+                  "type": "text"
+                }
               ]
             },
             {
@@ -781,7 +810,11 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "1、寡糖释放：取供试品 200μg，用超纯水补足体积至 45μl，加入 10μl 10×Reaction Buffer，再加入 {{pngaseLot}} 批号 2μl PNGase F 酶，37℃ 孵育过夜，释放 N-寡糖。",
               "fields": [
-                { "key": "pngaseLot", "label": "PNGase F 批号", "type": "text" }
+                {
+                  "key": "pngaseLot",
+                  "label": "PNGase F 批号",
+                  "type": "text"
+                }
               ]
             },
             {
@@ -791,12 +824,36 @@ public static class BuiltInContent
               "minRows": 1,
               "help": "每个样品一行；取样量按 200μg 折算",
               "columns": [
-                { "key": "sampleNo", "label": "样品", "type": "text" },
-                { "key": "concentration", "label": "浓度(mg/ml)", "type": "number" },
-                { "key": "sampleVolume", "label": "取样量(μl)", "type": "number" },
-                { "key": "waterVolume", "label": "水(μl)", "type": "number" },
-                { "key": "bufferVolume", "label": "10×Reaction Buffer(μl)", "type": "number" },
-                { "key": "enzymeVolume", "label": "PNGase F 酶(μl)", "type": "number" }
+                {
+                  "key": "sampleNo",
+                  "label": "样品",
+                  "type": "text"
+                },
+                {
+                  "key": "concentration",
+                  "label": "浓度(mg/ml)",
+                  "type": "number"
+                },
+                {
+                  "key": "sampleVolume",
+                  "label": "取样量(μl)",
+                  "type": "number"
+                },
+                {
+                  "key": "waterVolume",
+                  "label": "水(μl)",
+                  "type": "number"
+                },
+                {
+                  "key": "bufferVolume",
+                  "label": "10×Reaction Buffer(μl)",
+                  "type": "number"
+                },
+                {
+                  "key": "enzymeVolume",
+                  "label": "PNGase F 酶(μl)",
+                  "type": "number"
+                }
               ]
             },
             {
@@ -805,11 +862,36 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "2、寡糖纯化：酶解完毕后，加入 {{ethanolVolume}} μl 预冷的乙醇，于 {{precipTemp}} ℃ 冰箱静置 {{precipHours}} 小时，低温条件下 {{centrifugeRpm}} rpm 离心 {{centrifugeMin}} min 沉淀蛋白，取上清液转移至新 EP 管中，按说明书使用真空离心浓缩仪干燥。",
               "fields": [
-                { "key": "ethanolVolume", "label": "乙醇体积", "type": "number", "unit": "μl" },
-                { "key": "precipTemp", "label": "静置温度", "type": "number", "unit": "℃" },
-                { "key": "precipHours", "label": "静置时间", "type": "number", "unit": "h" },
-                { "key": "centrifugeRpm", "label": "离心转速", "type": "number", "unit": "rpm" },
-                { "key": "centrifugeMin", "label": "离心时间", "type": "number", "unit": "min" }
+                {
+                  "key": "ethanolVolume",
+                  "label": "乙醇体积",
+                  "type": "number",
+                  "unit": "μl"
+                },
+                {
+                  "key": "precipTemp",
+                  "label": "静置温度",
+                  "type": "number",
+                  "unit": "℃"
+                },
+                {
+                  "key": "precipHours",
+                  "label": "静置时间",
+                  "type": "number",
+                  "unit": "h"
+                },
+                {
+                  "key": "centrifugeRpm",
+                  "label": "离心转速",
+                  "type": "number",
+                  "unit": "rpm"
+                },
+                {
+                  "key": "centrifugeMin",
+                  "label": "离心时间",
+                  "type": "number",
+                  "unit": "min"
+                }
               ]
             },
             {
@@ -818,10 +900,29 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "3、2-AB 标记寡糖：干燥完毕后，用 {{labelVolume}} μl 2-AB 标记溶液（批号：{{labelLot}}）充分溶解管侧壁及底部寡糖，{{labelTemp}} ℃ 避光标记 {{labelHours}} 小时。",
               "fields": [
-                { "key": "labelVolume", "label": "标记液体积", "type": "number", "unit": "μl" },
-                { "key": "labelLot", "label": "2-AB 批号", "type": "text" },
-                { "key": "labelTemp", "label": "标记温度", "type": "number", "unit": "℃" },
-                { "key": "labelHours", "label": "标记时间", "type": "number", "unit": "h" }
+                {
+                  "key": "labelVolume",
+                  "label": "标记液体积",
+                  "type": "number",
+                  "unit": "μl"
+                },
+                {
+                  "key": "labelLot",
+                  "label": "2-AB 批号",
+                  "type": "text"
+                },
+                {
+                  "key": "labelTemp",
+                  "label": "标记温度",
+                  "type": "number",
+                  "unit": "℃"
+                },
+                {
+                  "key": "labelHours",
+                  "label": "标记时间",
+                  "type": "number",
+                  "unit": "h"
+                }
               ]
             },
             {
@@ -830,8 +931,18 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "4、寡糖纯化：标记完毕后，待样品恢复至室温后加入 500μl 预冷的乙腈，低温条件下 {{cleanRpm}} rpm 离心 {{cleanMin}} min，吸取并弃去上清，重复此操作一次，待管内液体自然干燥后，加入 20μl 超纯水充分溶解管侧壁及底部寡糖。",
               "fields": [
-                { "key": "cleanRpm", "label": "离心转速", "type": "number", "unit": "rpm" },
-                { "key": "cleanMin", "label": "离心时间", "type": "number", "unit": "min" }
+                {
+                  "key": "cleanRpm",
+                  "label": "离心转速",
+                  "type": "number",
+                  "unit": "rpm"
+                },
+                {
+                  "key": "cleanMin",
+                  "label": "离心时间",
+                  "type": "number",
+                  "unit": "min"
+                }
               ]
             },
             {
@@ -840,21 +951,57 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "5、UPLC 条件\n色谱柱：ACQUITY UPLC® Glycan BEH Amide Column（130Å，1.7μm，2.1×150mm）SN：{{columnSn}}\n流动相 A：50mM 甲酸铵，pH 4.5 批号：{{mobileALot}}；流动相 B：纯乙腈 批号：{{mobileBLot}}\n柱温：60℃ ± 5℃；样品室温度：8℃ ± 5℃；进样量：10μl；检测波长：λex=330nm，λem=420nm",
               "fields": [
-                { "key": "columnSn", "label": "色谱柱 SN", "type": "text" },
-                { "key": "mobileALot", "label": "流动相 A 批号", "type": "text" },
-                { "key": "mobileBLot", "label": "流动相 B 批号", "type": "text" }
+                {
+                  "key": "columnSn",
+                  "label": "色谱柱 SN",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileALot",
+                  "label": "流动相 A 批号",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileBLot",
+                  "label": "流动相 B 批号",
+                  "type": "text"
+                }
               ]
             },
             {
               "key": "gradient",
               "label": "洗脱梯度",
               "type": "table",
-              "rowLabels": [ "1", "2", "3", "4", "5", "6", "7" ],
+              "rowLabels": [
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7"
+              ],
               "columns": [
-                { "key": "time", "label": "时间(min)", "type": "number" },
-                { "key": "flow", "label": "流速(ml/min)", "type": "number" },
-                { "key": "a", "label": "%A", "type": "number" },
-                { "key": "b", "label": "%B", "type": "number" }
+                {
+                  "key": "time",
+                  "label": "时间(min)",
+                  "type": "number"
+                },
+                {
+                  "key": "flow",
+                  "label": "流速(ml/min)",
+                  "type": "number"
+                },
+                {
+                  "key": "a",
+                  "label": "%A",
+                  "type": "number"
+                },
+                {
+                  "key": "b",
+                  "label": "%B",
+                  "type": "number"
+                }
               ]
             }
           ]
@@ -869,23 +1016,73 @@ public static class BuiltInContent
               "type": "mixed",
               "content": "（1）参考品 G1F 峰和 G1F' 峰之间的分离度应不低于 1.8；\n（2）前后 3 针参考品 G0F 峰保留时间的 RSD 值应不高于 4.0%，G0F 峰含量的 RSD 值应不高于 2.0%。\n系统适用性判定：{{suitabilityResult}}",
               "fields": [
-                { "key": "suitabilityResult", "label": "系统适用性判定", "type": "select", "required": true, "options": [ "符合", "不符合" ] }
+                {
+                  "key": "suitabilityResult",
+                  "label": "系统适用性判定",
+                  "type": "select",
+                  "required": true,
+                  "options": [
+                    "符合",
+                    "不符合"
+                  ]
+                }
               ]
             },
             {
               "key": "suitabilityItems",
               "label": "系统适用性数据",
               "type": "table",
-              "rowLabels": [ "1", "2", "3" ],
+              "rowLabels": [
+                "1",
+                "2",
+                "3"
+              ],
               "columns": [
-                { "key": "g0fRt", "label": "G0F 峰保留时间", "type": "number" },
-                { "key": "g0fPct", "label": "G0F(%)", "type": "number" },
-                { "key": "resolution", "label": "G1F 与 G1F' 分离度", "type": "number" }
+                {
+                  "key": "g0fRt",
+                  "label": "G0F 峰保留时间",
+                  "type": "number"
+                },
+                {
+                  "key": "g0fPct",
+                  "label": "G0F(%)",
+                  "type": "number"
+                },
+                {
+                  "key": "resolution",
+                  "label": "G1F 与 G1F' 分离度",
+                  "type": "number"
+                }
               ],
               "computedRows": [
-                { "label": "平均值", "op": "avg", "columns": [ "g0fRt", "g0fPct" ], "decimals": 3 },
-                { "label": "RSD(%)", "op": "rsd", "columns": [ "g0fRt", "g0fPct" ], "decimals": 3 },
-                { "label": "RSD 修约(%)", "op": "rsd", "columns": [ "g0fRt", "g0fPct" ], "rounding": "up", "decimals": 1 }
+                {
+                  "label": "平均值",
+                  "op": "avg",
+                  "columns": [
+                    "g0fRt",
+                    "g0fPct"
+                  ],
+                  "decimals": 3
+                },
+                {
+                  "label": "RSD(%)",
+                  "op": "rsd",
+                  "columns": [
+                    "g0fRt",
+                    "g0fPct"
+                  ],
+                  "decimals": 3
+                },
+                {
+                  "label": "RSD 修约(%)",
+                  "op": "rsd",
+                  "columns": [
+                    "g0fRt",
+                    "g0fPct"
+                  ],
+                  "rounding": "up",
+                  "decimals": 1
+                }
               ]
             }
           ]
@@ -899,64 +1096,195 @@ public static class BuiltInContent
               "label": "各糖型相对百分含量(%)",
               "type": "table",
               "required": true,
-              "rowLabels": [
-                "G0-GlcNac", "G0F-GlcNac", "G0", "G0F", "Man5",
-                "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1", "G2FS2", "Others"
-              ],
-              "help": "按面积归一化法计算各糖型占比；合计行由模板自动求和",
+              "minRows": 1,
+              "help": "一行一个样品，样品数量不限；合计列按 SOP 口径自动求和（含 G2FS2 是否计入总G糖这类边界）",
               "columns": [
-                { "key": "s1", "label": "样品 1", "type": "number" },
-                { "key": "s2", "label": "样品 2", "type": "number" },
-                { "key": "s3", "label": "样品 3", "type": "number" }
-              ],
-              "computedRows": [
                 {
-                  "label": "总Man糖", "op": "sumrows", "rows": [ "Man5" ],
-                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                  "key": "sampleName",
+                  "label": "样品",
+                  "type": "text"
                 },
                 {
-                  "label": "总非F糖", "op": "sumrows",
-                  "rows": [ "G0-GlcNac", "G0", "Man5", "G1", "G1'" ],
-                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                  "key": "g0GlcNac",
+                  "label": "G0-GlcNac",
+                  "type": "number"
                 },
                 {
-                  "label": "总G糖", "op": "sumrows",
-                  "rows": [ "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1" ],
-                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                  "key": "g0fGlcNac",
+                  "label": "G0F-GlcNac",
+                  "type": "number"
                 },
                 {
-                  "label": "总SA糖", "op": "sumrows", "rows": [ "G2FS1", "G2FS2" ],
-                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                  "key": "g0",
+                  "label": "G0",
+                  "type": "number"
                 },
                 {
-                  "label": "总Man糖（修约）", "op": "sumrows", "rows": [ "Man5" ],
-                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                  "key": "g0f",
+                  "label": "G0F",
+                  "type": "number"
                 },
                 {
-                  "label": "总非F糖（修约）", "op": "sumrows",
-                  "rows": [ "G0-GlcNac", "G0", "Man5", "G1", "G1'" ],
-                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                  "key": "man5",
+                  "label": "Man5",
+                  "type": "number"
                 },
                 {
-                  "label": "总G糖（修约）", "op": "sumrows",
-                  "rows": [ "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1" ],
-                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                  "key": "g1",
+                  "label": "G1",
+                  "type": "number"
                 },
                 {
-                  "label": "总SA糖（修约）", "op": "sumrows", "rows": [ "G2FS1", "G2FS2" ],
-                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                  "key": "g1p",
+                  "label": "G1'",
+                  "type": "number"
+                },
+                {
+                  "key": "g1f",
+                  "label": "G1F",
+                  "type": "number"
+                },
+                {
+                  "key": "g1fp",
+                  "label": "G1F'",
+                  "type": "number"
+                },
+                {
+                  "key": "g2f",
+                  "label": "G2F",
+                  "type": "number"
+                },
+                {
+                  "key": "g2fs1",
+                  "label": "G2FS1",
+                  "type": "number"
+                },
+                {
+                  "key": "g2fs2",
+                  "label": "G2FS2",
+                  "type": "number"
+                },
+                {
+                  "key": "others",
+                  "label": "Others",
+                  "type": "number"
+                },
+                {
+                  "key": "totalMan",
+                  "label": "总Man糖",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "man5"
+                    ]
+                  }
+                },
+                {
+                  "key": "totalAfuc",
+                  "label": "总非F糖",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g0GlcNac",
+                      "g0",
+                      "man5",
+                      "g1",
+                      "g1p"
+                    ]
+                  }
+                },
+                {
+                  "key": "totalG",
+                  "label": "总G糖",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g1",
+                      "g1p",
+                      "g1f",
+                      "g1fp",
+                      "g2f",
+                      "g2fs1"
+                    ]
+                  }
+                },
+                {
+                  "key": "totalSA",
+                  "label": "总SA糖",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g2fs1",
+                      "g2fs2"
+                    ]
+                  }
+                },
+                {
+                  "key": "totalManR",
+                  "label": "总Man糖（修约）",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "man5"
+                    ],
+                    "rounding": "half-even",
+                    "decimals": 1
+                  }
+                },
+                {
+                  "key": "totalAfucR",
+                  "label": "总非F糖（修约）",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g0GlcNac",
+                      "g0",
+                      "man5",
+                      "g1",
+                      "g1p"
+                    ],
+                    "rounding": "half-even",
+                    "decimals": 1
+                  }
+                },
+                {
+                  "key": "totalGR",
+                  "label": "总G糖（修约）",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g1",
+                      "g1p",
+                      "g1f",
+                      "g1fp",
+                      "g2f",
+                      "g2fs1"
+                    ],
+                    "rounding": "half-even",
+                    "decimals": 1
+                  }
+                },
+                {
+                  "key": "totalSAR",
+                  "label": "总SA糖（修约）",
+                  "type": "number",
+                  "computed": {
+                    "op": "sumcolumns",
+                    "columns": [
+                      "g2fs1",
+                      "g2fs2"
+                    ],
+                    "rounding": "half-even",
+                    "decimals": 1
+                  }
                 }
-              ]
-            },
-            {
-              "key": "sampleNames",
-              "label": "样品名称对照",
-              "type": "table",
-              "help": "列出样品 1/2/3 对应的实际样品名与批号，便于追溯",
-              "columns": [
-                { "key": "slot", "label": "列位", "type": "text" },
-                { "key": "sampleName", "label": "样品名称", "type": "text" },
-                { "key": "batchNo", "label": "批号", "type": "text" }
               ]
             }
           ]
@@ -965,10 +1293,475 @@ public static class BuiltInContent
           "key": "conclusion",
           "title": "结论与签署",
           "fields": [
-            { "key": "result", "label": "总体结论", "type": "select", "options": [ "符合规定", "不符合规定" ] },
-            { "key": "analyst", "label": "检验人", "type": "text" },
-            { "key": "reviewer", "label": "复核人", "type": "text" },
-            { "key": "remark", "label": "备注", "type": "textarea", "maxLength": 1000 }
+            {
+              "key": "result",
+              "label": "总体结论",
+              "type": "select",
+              "options": [
+                "符合规定",
+                "不符合规定"
+              ]
+            },
+            {
+              "key": "analyst",
+              "label": "检验人",
+              "type": "text"
+            },
+            {
+              "key": "reviewer",
+              "label": "复核人",
+              "type": "text"
+            },
+            {
+              "key": "remark",
+              "label": "备注",
+              "type": "textarea",
+              "maxLength": 1000
+            }
+          ]
+        }
+      ]
+    }
+    """;
+
+
+    // ── 表达量（ProA-HPLC） ──────────────────────────────────────
+
+    public const string ExpressionTemplateCode = "EXPRESSION_PROA";
+
+    public const string ExpressionTemplateName = "表达量测定记录（ProA-HPLC）";
+
+    /// <summary>
+    /// 表达量记录的表单定义（依据《表达量模板.docx》与表达量 SOP）。
+    ///
+    /// 模板里有四个平台变体（平台 1/2 × 参比品已有/需制备），文字与条件各不相同。
+    /// 这里用**一个模板 + 两个下拉**承载：字段用 visibleWhen 挂在选择结果上，
+    /// 选中哪个平台/方式就只显示对应那段规程。四个模板并存的后果是
+    /// "用户建记录时选错模板"，而且同一项目的人会对不上号。
+    ///
+    /// 表达量列是**计算列**（外标法）：峰面积比 × 参比浓度 × 稀释倍数 × 消光比。
+    /// 计算口径按 SOP 固化在模板里，不写成任意表达式——公式配错时没人看得懂错在哪。
+    /// </summary>
+    public const string ExpressionTemplateSchema = """
+
+    {
+      "title": "表达量测定记录（ProA-HPLC）",
+      "sections": [
+        {
+          "key": "setup",
+          "title": "平台与参比品",
+          "fields": [
+            {
+              "key": "variantBlock",
+              "label": "模板选择",
+              "type": "mixed",
+              "content": "平台：{{platform}}　　参比品：{{refMode}}\n参比品浓度：{{refConcentration}} mg/ml（用于表达量计算，取自参比品溶液实测值）",
+              "fields": [
+                {
+                  "key": "platform",
+                  "label": "平台",
+                  "type": "select",
+                  "required": true,
+                  "options": [
+                    "平台1",
+                    "平台2"
+                  ]
+                },
+                {
+                  "key": "refMode",
+                  "label": "参比品",
+                  "type": "select",
+                  "required": true,
+                  "options": [
+                    "已有参比品",
+                    "需制备参比品"
+                  ]
+                },
+                {
+                  "key": "refConcentration",
+                  "label": "参比品浓度",
+                  "type": "number",
+                  "unit": "mg/ml",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "key": "instrumentP1",
+              "label": "仪器（平台1）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台1"
+                ]
+              },
+              "content": "一、方法：ProA-HPLC\n二、仪器、设备及软件：Waters e2695 HPLC 系统（编号：{{instrumentNo}}）、2489 检测器、溶液过滤器、真空泵、超声脱气机、Empower3 软件",
+              "fields": [
+                {
+                  "key": "instrumentNo",
+                  "label": "HPLC 编号",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            },
+            {
+              "key": "instrumentP2",
+              "label": "仪器（平台2）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台2"
+                ]
+              },
+              "content": "一、方法：ProA-HPLC\n二、仪器、设备及软件：Waters e2695 HPLC 系统（编号：{{instrumentNo2}}）、2489 检测器、溶液过滤器、真空泵、超声脱气机、Empower3 软件、Little Lunatic 微量光谱分析仪（编号：{{lunaticNo}}）",
+              "fields": [
+                {
+                  "key": "instrumentNo2",
+                  "label": "HPLC 编号",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "key": "lunaticNo",
+                  "label": "Lunatic 编号",
+                  "type": "text",
+                  "required": true
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "procedure",
+          "title": "实验过程",
+          "fields": [
+            {
+              "key": "step1Existing",
+              "label": "参比品制备（已有参比品）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "refMode",
+                "in": [
+                  "已有参比品"
+                ]
+              },
+              "content": "1、参比品制备：取冻存于 -20℃ 参比品（批号：{{refLot}}，{{refConcentration}} mg/ml）自然解冻，经 {{centrifugeRpm}} rpm 离心 {{centrifugeMin}} min 后取上清进样。",
+              "fields": [
+                {
+                  "key": "refLot",
+                  "label": "参比品批号",
+                  "type": "text",
+                  "required": true
+                },
+                {
+                  "key": "centrifugeRpm",
+                  "label": "离心转速",
+                  "type": "number",
+                  "unit": "rpm"
+                },
+                {
+                  "key": "centrifugeMin",
+                  "label": "离心时间",
+                  "type": "number",
+                  "unit": "min"
+                }
+              ]
+            },
+            {
+              "key": "step1Prepare",
+              "label": "参比品制备（需制备）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "refMode",
+                "in": [
+                  "需制备参比品"
+                ]
+              },
+              "content": "1、参比品制备：取 {{refStockVolume}} μl {{refStockName}}，加入 {{refWaterVolume}} μl 超纯水，混匀，得参比品。分别取 2.2μl 超纯水及参比品加至 High Lunatic Chips 孔中，测定参比品蛋白浓度。",
+              "fields": [
+                {
+                  "key": "refStockVolume",
+                  "label": "参比品取样体积",
+                  "type": "number",
+                  "unit": "μl"
+                },
+                {
+                  "key": "refStockName",
+                  "label": "参比品来源",
+                  "type": "text"
+                },
+                {
+                  "key": "refWaterVolume",
+                  "label": "加水量",
+                  "type": "number",
+                  "unit": "μl"
+                }
+              ]
+            },
+            {
+              "key": "step2",
+              "label": "供试品处理",
+              "type": "mixed",
+              "content": "2、供试品处理：样品混匀后经 {{sampleRpm}} rpm 离心 {{sampleMin}} min 取上清进样。若供试品表达量较高，可用超纯水稀释至与参比品相近浓度后测定，结果需乘以稀释倍数。",
+              "fields": [
+                {
+                  "key": "sampleRpm",
+                  "label": "离心转速",
+                  "type": "number",
+                  "unit": "rpm"
+                },
+                {
+                  "key": "sampleMin",
+                  "label": "离心时间",
+                  "type": "number",
+                  "unit": "min"
+                }
+              ]
+            },
+            {
+              "key": "step3P1",
+              "label": "色谱条件（平台1）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台1"
+                ]
+              },
+              "content": "3、色谱条件：色谱柱：POROS A20 抗体亲和柱（2.1×30mm，Thermo）编号：{{columnNo}}\n流动相：A：1× D-PBS，50mM NaCl pH7.4 批号：{{mobileALot}}；B：1× D-PBS，50mM NaCl pH2.6 批号：{{mobileBLot}}\n样品室温度：8℃；柱温箱温度：室温；进样量：20μl；检测波长：280nm",
+              "fields": [
+                {
+                  "key": "columnNo",
+                  "label": "色谱柱编号",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileALot",
+                  "label": "流动相 A 批号",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileBLot",
+                  "label": "流动相 B 批号",
+                  "type": "text"
+                }
+              ]
+            },
+            {
+              "key": "step3P2",
+              "label": "色谱条件（平台2）",
+              "type": "mixed",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台2"
+                ]
+              },
+              "content": "3、色谱条件：色谱柱：POROS A20 抗体亲和柱（2.1×30mm，Thermo）编号：{{columnNo2}}\n流动相：A：50mM PB，150mM NaCl pH7.0 批号：{{mobileALot2}}；B：100mM 甘氨酸，150mM NaCl pH2.5 批号：{{mobileBLot2}}\n样品室温度：8℃；柱温箱温度：25℃；进样量：10μl；检测波长：280nm",
+              "fields": [
+                {
+                  "key": "columnNo2",
+                  "label": "色谱柱编号",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileALot2",
+                  "label": "流动相 A 批号",
+                  "type": "text"
+                },
+                {
+                  "key": "mobileBLot2",
+                  "label": "流动相 B 批号",
+                  "type": "text"
+                }
+              ]
+            },
+            {
+              "key": "gradientP1",
+              "label": "洗脱梯度（平台1）",
+              "type": "table",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台1"
+                ]
+              },
+              "rowLabels": [
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7"
+              ],
+              "columns": [
+                {
+                  "key": "time",
+                  "label": "时间(min)",
+                  "type": "number"
+                },
+                {
+                  "key": "flow",
+                  "label": "流速(ml/min)",
+                  "type": "number"
+                },
+                {
+                  "key": "a",
+                  "label": "A%",
+                  "type": "number"
+                },
+                {
+                  "key": "b",
+                  "label": "B%",
+                  "type": "number"
+                }
+              ]
+            },
+            {
+              "key": "gradientP2",
+              "label": "洗脱梯度（平台2）",
+              "type": "table",
+              "visibleWhen": {
+                "field": "platform",
+                "in": [
+                  "平台2"
+                ]
+              },
+              "rowLabels": [
+                "1",
+                "2",
+                "3",
+                "4",
+                "5",
+                "6",
+                "7"
+              ],
+              "columns": [
+                {
+                  "key": "time",
+                  "label": "时间(min)",
+                  "type": "number"
+                },
+                {
+                  "key": "flow",
+                  "label": "流速(ml/min)",
+                  "type": "number"
+                },
+                {
+                  "key": "a",
+                  "label": "A%",
+                  "type": "number"
+                },
+                {
+                  "key": "b",
+                  "label": "B%",
+                  "type": "number"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "result",
+          "title": "实验结果及结论",
+          "fields": [
+            {
+              "key": "items",
+              "label": "逐样品表达量",
+              "type": "table",
+              "required": true,
+              "minRows": 1,
+              "help": "参比品行样品名以 Rf 开头（如 Rf.Std.7.895mg/ml）；表达量由公式自动计算：供试品峰面积 ÷ 参比品峰面积 × 参比浓度 × 稀释倍数 ×（参比消光系数 ÷ 供试品消光系数）",
+              "columns": [
+                {
+                  "key": "sampleName",
+                  "label": "样品名",
+                  "type": "text"
+                },
+                {
+                  "key": "extinction",
+                  "label": "消光系数",
+                  "type": "number"
+                },
+                {
+                  "key": "peakArea",
+                  "label": "峰面积",
+                  "type": "number"
+                },
+                {
+                  "key": "dilution",
+                  "label": "稀释倍数",
+                  "type": "number"
+                },
+                {
+                  "key": "expression",
+                  "label": "表达量(μg/ml)",
+                  "type": "number",
+                  "unit": "μg/ml",
+                  "computed": {
+                    "op": "externalstandard",
+                    "peakArea": "peakArea",
+                    "extinction": "extinction",
+                    "dilution": "dilution",
+                    "refColumn": "sampleName",
+                    "refMatch": "^Rf",
+                    "refConcentration": "refConcentration"
+                  }
+                }
+              ]
+            },
+            {
+              "key": "calcNote",
+              "label": "计算公式",
+              "type": "mixed",
+              "content": "计算公式：表达量 = 参比品浓度 × 参比品消光系数 × 供试品峰面积 ÷（供试品消光系数 × 参比品峰面积）。参比品峰面积取前 3 针平均值；系统适用性要求目的峰峰面积 RSD ≤3.0%、保留时间 RSD ≤3.0%。",
+              "fields": [
+                {
+                  "key": "systemSuitability",
+                  "label": "系统适用性判定",
+                  "type": "select",
+                  "options": [
+                    "符合",
+                    "不符合"
+                  ]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "签署",
+          "fields": [
+            {
+              "key": "result",
+              "label": "总体结论",
+              "type": "select",
+              "options": [
+                "符合规定",
+                "不符合规定"
+              ]
+            },
+            {
+              "key": "analyst",
+              "label": "检验人",
+              "type": "text"
+            },
+            {
+              "key": "reviewer",
+              "label": "复核人",
+              "type": "text"
+            },
+            {
+              "key": "remark",
+              "label": "备注",
+              "type": "textarea",
+              "maxLength": 1000
+            }
           ]
         }
       ]

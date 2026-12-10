@@ -240,6 +240,7 @@ function onDateChange(key, withTime, value) {
         <FormTable
           :field="field"
           :model-value="rowsOf(field.key)"
+          :record="data"
           :disabled="disabled"
           @update:model-value="(rows) => set(field.key, rows)"
         />

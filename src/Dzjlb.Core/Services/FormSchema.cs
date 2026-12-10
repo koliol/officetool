@@ -372,6 +372,25 @@ public static partial class FormSchema
                 // 两级表头：Group 相同的相邻列会被渲染成一个跨列父表头。
                 // 允许分组不连续（中间插了无分组列），渲染时按连续段合并即可。
                 computedRows = ReadComputedRows(element, path, columnKeys, rowLabels, errors, ref failed);
+
+                // 计算列引用的列必须真实存在：引错列不会报错，只会在界面上显示一堆空白，
+                // 而"算不出来"和"还没填"看起来是一样的。
+                foreach (var column in columns.Where(c => c.Computation is not null))
+                {
+                    var computation = column.Computation!;
+                    var referenced = new[] { computation.PeakArea, computation.Extinction, computation.Dilution, computation.RefColumn }
+                        .Where(k => !string.IsNullOrWhiteSpace(k))
+                        .Concat(computation.SumColumns ?? [])
+                        .ToList();
+
+                    var missing = referenced.Where(k => !columnKeys.Contains(k)).ToList();
+
+                    if (missing.Count > 0)
+                    {
+                        errors.Add($"{path}.{column.Key}.computed 引用了不存在的列：{string.Join(" / ", missing)}");
+                        failed = true;
+                    }
+                }
             }
         }
 
@@ -395,7 +414,29 @@ public static partial class FormSchema
             children,
             ReadString(element, "content"),
             rowLabels,
-            computedRows);
+            computedRows,
+            ReadVisibility(element, path, errors));
+    }
+
+    /// <summary>解析显示条件（visibleWhen）。引用的字段是否存在，在表格之外不便校验，运行时按"取不到值=不显示"处理。</summary>
+    private static FieldVisibility? ReadVisibility(JsonElement element, string path, List<string> errors)
+    {
+        if (!element.TryGetProperty("visibleWhen", out var visibility) ||
+            visibility.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var field = ReadString(visibility, "field");
+        var values = ReadStringArray(visibility, "in");
+
+        if (string.IsNullOrWhiteSpace(field) || values.Count == 0)
+        {
+            errors.Add($"{path}.visibleWhen 必须提供 field 与 in（可取值列表）。");
+            return null;
+        }
+
+        return new FieldVisibility(field, values);
     }
 
     /// <summary>
@@ -565,6 +606,8 @@ public static partial class FormSchema
             return null;
         }
 
+        var computation = ReadComputation(element, path, type, errors);
+
         return new FormColumn(
             key,
             label,
@@ -572,7 +615,89 @@ public static partial class FormSchema
             options,
             ReadString(element, "unit"),
             ReadInt(element, "precision"),
-            ReadString(element, "group"));
+            ReadString(element, "group"),
+            computation);
+    }
+
+    /// <summary>解析计算列口径。引用的列是否存在，由表格层统一校验（那里才有完整列清单）。</summary>
+    private static ColumnComputation? ReadComputation(
+        JsonElement element,
+        string path,
+        string type,
+        List<string> errors)
+    {
+        if (!element.TryGetProperty("computed", out var computed) ||
+            computed.ValueKind != JsonValueKind.Object)
+        {
+            return null;
+        }
+
+        var computedPath = $"{path}.computed";
+        var op = ReadString(computed, "op").ToLowerInvariant();
+
+        if (type != "number")
+        {
+            errors.Add($"{computedPath} 只能用于 number 列。");
+            return null;
+        }
+
+        // 按行横向求和（sumcolumns）：一行一个样品时，合计 = 该行几个糖型列相加
+        if (op == "sumcolumns")
+        {
+            var sumColumns = ReadStringArray(computed, "columns");
+
+            if (sumColumns.Count == 0)
+            {
+                errors.Add($"{computedPath}.columns 不能为空（sumcolumns）。");
+                return null;
+            }
+
+            var sumRounding = ReadString(computed, "rounding").ToLowerInvariant();
+
+            if (sumRounding.Length == 0)
+            {
+                sumRounding = "none";
+            }
+
+            if (!RoundingModes.Contains(sumRounding))
+            {
+                errors.Add($"{computedPath}.rounding 不支持：{sumRounding}");
+                return null;
+            }
+
+            return new ColumnComputation(
+                op, "", "", "", "", "", "",
+                sumColumns, sumRounding, ReadInt(computed, "decimals", -1));
+        }
+
+        if (op != "externalstandard")
+        {
+            errors.Add($"{computedPath}.op 不支持：{op}（可选 externalstandard / sumcolumns）");
+            return null;
+        }
+
+        var peakArea = ReadString(computed, "peakArea");
+        var refColumn = ReadString(computed, "refColumn");
+        var refMatch = ReadString(computed, "refMatch");
+        var refConcentration = ReadString(computed, "refConcentration");
+
+        if (string.IsNullOrWhiteSpace(peakArea) ||
+            string.IsNullOrWhiteSpace(refColumn) ||
+            string.IsNullOrWhiteSpace(refMatch) ||
+            string.IsNullOrWhiteSpace(refConcentration))
+        {
+            errors.Add($"{computedPath} 必须提供 peakArea / refColumn / refMatch / refConcentration。");
+            return null;
+        }
+
+        return new ColumnComputation(
+            op,
+            peakArea,
+            ReadString(computed, "extinction"),
+            ReadString(computed, "dilution"),
+            refColumn,
+            refMatch,
+            refConcentration);
     }
 
     private static string ReadString(JsonElement element, string name) =>
@@ -674,7 +799,8 @@ public sealed record FormField(
     IReadOnlyList<FormField>? Children = null,
     string Content = "",
     IReadOnlyList<string>? RowLabels = null,
-    IReadOnlyList<TableComputedRow>? ComputedRows = null)
+    IReadOnlyList<TableComputedRow>? ComputedRows = null,
+    FieldVisibility? VisibleWhen = null)
 {
     public bool IsTable => Type == "table";
 
@@ -704,7 +830,39 @@ public sealed record FormColumn(
     IReadOnlyList<string> Options,
     string Unit,
     int Precision,
-    string Group = "");
+    string Group = "",
+    ColumnComputation? Computation = null)
+{
+    /// <summary>由其他单元格算出来的列（如「表达量」），界面上只读。</summary>
+    public bool IsComputed => Computation is not null;
+}
+
+/// <summary>
+/// 计算列的外标法口径：<c>表达量 = 供试品峰面积 ÷ 参比品峰面积 × 参比浓度 × 稀释倍数 × (参比消光系数 ÷ 供试品消光系数)</c>。
+///
+/// 之所以只做这一个具名口径、而不是搞一个通用表达式引擎：
+/// 公式是 SOP 定的、形状固定，具名口径可以被审核、可以在测试里钉死；
+/// 通用表达式会把它变成"可配置的逻辑"，一旦配错，错在哪儿没人看得懂。
+/// 消光系数缺省时按两者相同处理（比值 1）——多数项目确实相同。
+/// </summary>
+public sealed record ColumnComputation(
+    string Op,
+    string PeakArea,
+    string Extinction,
+    string Dilution,
+    string RefColumn,
+    string RefMatch,
+    string RefConcentrationField,
+    IReadOnlyList<string>? SumColumns = null,
+    string Rounding = "none",
+    int Decimals = -1);
+
+/// <summary>
+/// 字段的显示条件：当 <paramref name="Field"/> 的取值属于 <paramref name="Values"/> 时才显示。
+/// 用于"一个模板承载多个平台变体"（如表达量的平台 1/2 × 参比品已有/需制备）。
+/// 隐藏的字段不参与必填校验 —— 否则用户会被看不见的必填项卡住。
+/// </summary>
+public sealed record FieldVisibility(string Field, IReadOnlyList<string> Values);
 
 /// <summary>
 /// 表格底部的自动计算行（如「平均值」「RSD(%)」「RSD 单向修约(%)」）。

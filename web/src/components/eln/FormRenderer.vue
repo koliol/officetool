@@ -22,6 +22,26 @@ const emit = defineEmits(['update:modelValue'])
 
 const sections = computed(() => props.schema?.sections ?? [])
 
+/**
+ * 字段显示条件（visibleWhen）：控制字段取值落在 in 列表里才显示。
+ * 取不到值按"不显示"处理，与服务端校验保持一致 —— 否则会出现
+ * 界面上看不见、提交时却报"必填"的情况。
+ */
+function isVisible(field, data) {
+  const rule = field?.visibleWhen
+  if (!rule) return true
+
+  const value = data?.[rule.field]
+  if (value === undefined || value === null || value === '') return false
+
+  const allowed = rule.values ?? rule.in ?? []
+  return Array.isArray(allowed) && allowed.includes(String(value))
+}
+
+function visibleFields(section) {
+  return (section.fields ?? []).filter((field) => isVisible(field, props.modelValue))
+}
+
 function setField(key, value) {
   emit('update:modelValue', { ...props.modelValue, [key]: value })
 }
@@ -34,7 +54,7 @@ function setField(key, value) {
 
       <div class="section-fields">
         <FormFieldControl
-          v-for="field in section.fields"
+          v-for="field in visibleFields(section)"
           :key="field.key"
           :field="field"
           :data="modelValue"
