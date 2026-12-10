@@ -68,6 +68,16 @@ public static class BuiltInContent
             "从 Empower 的 Multi Sample Summary 中抽取每个样品的命名糖型（保留时间/峰面积/占比）与未命名峰合计。",
             GlycanRule,
             GlycanVersion),
+        new(
+            GlycanTypeTemplateCode,
+            GlycanTypeTemplateName,
+            "HILIC-FLR-UPLC 糖型分析记录：按糖型竖排录入占比，派生合计与修约由模板自动计算。",
+            GlycanTypeTemplateSchema,
+            string.Empty,
+            string.Empty,
+            "（暂未配置提取规则：Empower 峰表到糖型行的映射待真实报告确认后补充）",
+            string.Empty,
+            1),
     ];
 
     /// <summary>不溶性微粒检查记录模板编码。</summary>
@@ -728,4 +738,241 @@ public static class BuiltInContent
       ]
     }
     """;
+
+    // ── 糖型分析（HILIC-FLR-UPLC） ────────────────────────────────
+
+    /// <summary>糖型分析记录模板编码（区别于 N_GLYCAN_PROFILE：那是 Empower 原始峰表）。</summary>
+    public const string GlycanTypeTemplateCode = "GLYCAN_TYPE_PROFILE";
+
+    public const string GlycanTypeTemplateName = "糖型分析记录（HILIC-FLR-UPLC）";
+
+    /// <summary>
+    /// 糖型分析记录的表单定义（依据《糖型模板.docx》）。
+    ///
+    /// 三处结构上的关键点：
+    /// 1. **结果表是糖型竖排、样品横排**，所以用固定行（rowLabels）+ 若干样品列，
+    ///    而不是"一行一个样品"——与纸质记录一致，审核时能直接对照图谱；
+    /// 2. **派生合计用 sumrows 显式列出参与的行**：糖型归组是受监管口径
+    ///    （总G糖 = G 后数字 ≥1 且 ≠ S 后数字；总非F糖 = 不含 F，允许与其他合计重复计数），
+    ///    写在模板里可被审核，藏在代码里不行；
+    /// 3. 系统适用性表固定 3 针 + 平均值/RSD/RSD 修约，用同一套计算行表达。
+    /// </summary>
+    public const string GlycanTypeTemplateSchema = """
+    {
+      "title": "糖型分析记录（HILIC-FLR-UPLC）",
+      "sections": [
+        {
+          "key": "procedure",
+          "title": "方法与过程",
+          "fields": [
+            {
+              "key": "methodBlock",
+              "label": "方法与仪器",
+              "type": "mixed",
+              "content": "一、方法：{{method}}\n二、仪器、设备及软件：Waters Acquity H-Class FLR UPLC 系统（编号：{{instrumentNo}}），真空离心浓缩仪，金属浴，溶液过滤器，Empower3 软件",
+              "fields": [
+                { "key": "method", "label": "方法", "type": "select", "required": true, "options": [ "HILIC-FLR-UPLC" ] },
+                { "key": "instrumentNo", "label": "系统编号", "type": "text" }
+              ]
+            },
+            {
+              "key": "step1",
+              "label": "寡糖释放",
+              "type": "mixed",
+              "content": "1、寡糖释放：取供试品 200μg，用超纯水补足体积至 45μl，加入 10μl 10×Reaction Buffer，再加入 {{pngaseLot}} 批号 2μl PNGase F 酶，37℃ 孵育过夜，释放 N-寡糖。",
+              "fields": [
+                { "key": "pngaseLot", "label": "PNGase F 批号", "type": "text" }
+              ]
+            },
+            {
+              "key": "releaseItems",
+              "label": "寡糖释放加样表",
+              "type": "table",
+              "minRows": 1,
+              "help": "每个样品一行；取样量按 200μg 折算",
+              "columns": [
+                { "key": "sampleNo", "label": "样品", "type": "text" },
+                { "key": "concentration", "label": "浓度(mg/ml)", "type": "number" },
+                { "key": "sampleVolume", "label": "取样量(μl)", "type": "number" },
+                { "key": "waterVolume", "label": "水(μl)", "type": "number" },
+                { "key": "bufferVolume", "label": "10×Reaction Buffer(μl)", "type": "number" },
+                { "key": "enzymeVolume", "label": "PNGase F 酶(μl)", "type": "number" }
+              ]
+            },
+            {
+              "key": "step2",
+              "label": "寡糖纯化",
+              "type": "mixed",
+              "content": "2、寡糖纯化：酶解完毕后，加入 {{ethanolVolume}} μl 预冷的乙醇，于 {{precipTemp}} ℃ 冰箱静置 {{precipHours}} 小时，低温条件下 {{centrifugeRpm}} rpm 离心 {{centrifugeMin}} min 沉淀蛋白，取上清液转移至新 EP 管中，按说明书使用真空离心浓缩仪干燥。",
+              "fields": [
+                { "key": "ethanolVolume", "label": "乙醇体积", "type": "number", "unit": "μl" },
+                { "key": "precipTemp", "label": "静置温度", "type": "number", "unit": "℃" },
+                { "key": "precipHours", "label": "静置时间", "type": "number", "unit": "h" },
+                { "key": "centrifugeRpm", "label": "离心转速", "type": "number", "unit": "rpm" },
+                { "key": "centrifugeMin", "label": "离心时间", "type": "number", "unit": "min" }
+              ]
+            },
+            {
+              "key": "step3",
+              "label": "2-AB 标记",
+              "type": "mixed",
+              "content": "3、2-AB 标记寡糖：干燥完毕后，用 {{labelVolume}} μl 2-AB 标记溶液（批号：{{labelLot}}）充分溶解管侧壁及底部寡糖，{{labelTemp}} ℃ 避光标记 {{labelHours}} 小时。",
+              "fields": [
+                { "key": "labelVolume", "label": "标记液体积", "type": "number", "unit": "μl" },
+                { "key": "labelLot", "label": "2-AB 批号", "type": "text" },
+                { "key": "labelTemp", "label": "标记温度", "type": "number", "unit": "℃" },
+                { "key": "labelHours", "label": "标记时间", "type": "number", "unit": "h" }
+              ]
+            },
+            {
+              "key": "step4",
+              "label": "标记后纯化",
+              "type": "mixed",
+              "content": "4、寡糖纯化：标记完毕后，待样品恢复至室温后加入 500μl 预冷的乙腈，低温条件下 {{cleanRpm}} rpm 离心 {{cleanMin}} min，吸取并弃去上清，重复此操作一次，待管内液体自然干燥后，加入 20μl 超纯水充分溶解管侧壁及底部寡糖。",
+              "fields": [
+                { "key": "cleanRpm", "label": "离心转速", "type": "number", "unit": "rpm" },
+                { "key": "cleanMin", "label": "离心时间", "type": "number", "unit": "min" }
+              ]
+            },
+            {
+              "key": "step5",
+              "label": "UPLC 条件",
+              "type": "mixed",
+              "content": "5、UPLC 条件\n色谱柱：ACQUITY UPLC® Glycan BEH Amide Column（130Å，1.7μm，2.1×150mm）SN：{{columnSn}}\n流动相 A：50mM 甲酸铵，pH 4.5 批号：{{mobileALot}}；流动相 B：纯乙腈 批号：{{mobileBLot}}\n柱温：60℃ ± 5℃；样品室温度：8℃ ± 5℃；进样量：10μl；检测波长：λex=330nm，λem=420nm",
+              "fields": [
+                { "key": "columnSn", "label": "色谱柱 SN", "type": "text" },
+                { "key": "mobileALot", "label": "流动相 A 批号", "type": "text" },
+                { "key": "mobileBLot", "label": "流动相 B 批号", "type": "text" }
+              ]
+            },
+            {
+              "key": "gradient",
+              "label": "洗脱梯度",
+              "type": "table",
+              "rowLabels": [ "1", "2", "3", "4", "5", "6", "7" ],
+              "columns": [
+                { "key": "time", "label": "时间(min)", "type": "number" },
+                { "key": "flow", "label": "流速(ml/min)", "type": "number" },
+                { "key": "a", "label": "%A", "type": "number" },
+                { "key": "b", "label": "%B", "type": "number" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "suitability",
+          "title": "系统适用性",
+          "fields": [
+            {
+              "key": "suitabilityNote",
+              "label": "判定要求",
+              "type": "mixed",
+              "content": "（1）参考品 G1F 峰和 G1F' 峰之间的分离度应不低于 1.8；\n（2）前后 3 针参考品 G0F 峰保留时间的 RSD 值应不高于 4.0%，G0F 峰含量的 RSD 值应不高于 2.0%。\n系统适用性判定：{{suitabilityResult}}",
+              "fields": [
+                { "key": "suitabilityResult", "label": "系统适用性判定", "type": "select", "required": true, "options": [ "符合", "不符合" ] }
+              ]
+            },
+            {
+              "key": "suitabilityItems",
+              "label": "系统适用性数据",
+              "type": "table",
+              "rowLabels": [ "1", "2", "3" ],
+              "columns": [
+                { "key": "g0fRt", "label": "G0F 峰保留时间", "type": "number" },
+                { "key": "g0fPct", "label": "G0F(%)", "type": "number" },
+                { "key": "resolution", "label": "G1F 与 G1F' 分离度", "type": "number" }
+              ],
+              "computedRows": [
+                { "label": "平均值", "op": "avg", "columns": [ "g0fRt", "g0fPct" ], "decimals": 3 },
+                { "label": "RSD(%)", "op": "rsd", "columns": [ "g0fRt", "g0fPct" ], "decimals": 3 },
+                { "label": "RSD 修约(%)", "op": "rsd", "columns": [ "g0fRt", "g0fPct" ], "rounding": "up", "decimals": 1 }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "result",
+          "title": "糖型结果",
+          "fields": [
+            {
+              "key": "items",
+              "label": "各糖型相对百分含量(%)",
+              "type": "table",
+              "required": true,
+              "rowLabels": [
+                "G0-GlcNac", "G0F-GlcNac", "G0", "G0F", "Man5",
+                "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1", "G2FS2", "Others"
+              ],
+              "help": "按面积归一化法计算各糖型占比；合计行由模板自动求和",
+              "columns": [
+                { "key": "s1", "label": "样品 1", "type": "number" },
+                { "key": "s2", "label": "样品 2", "type": "number" },
+                { "key": "s3", "label": "样品 3", "type": "number" }
+              ],
+              "computedRows": [
+                {
+                  "label": "总Man糖", "op": "sumrows", "rows": [ "Man5" ],
+                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                },
+                {
+                  "label": "总非F糖", "op": "sumrows",
+                  "rows": [ "G0-GlcNac", "G0", "Man5", "G1", "G1'" ],
+                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                },
+                {
+                  "label": "总G糖", "op": "sumrows",
+                  "rows": [ "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1" ],
+                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                },
+                {
+                  "label": "总SA糖", "op": "sumrows", "rows": [ "G2FS1", "G2FS2" ],
+                  "columns": [ "s1", "s2", "s3" ], "decimals": 3
+                },
+                {
+                  "label": "总Man糖（修约）", "op": "sumrows", "rows": [ "Man5" ],
+                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                },
+                {
+                  "label": "总非F糖（修约）", "op": "sumrows",
+                  "rows": [ "G0-GlcNac", "G0", "Man5", "G1", "G1'" ],
+                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                },
+                {
+                  "label": "总G糖（修约）", "op": "sumrows",
+                  "rows": [ "G1", "G1'", "G1F", "G1F'", "G2F", "G2FS1" ],
+                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                },
+                {
+                  "label": "总SA糖（修约）", "op": "sumrows", "rows": [ "G2FS1", "G2FS2" ],
+                  "columns": [ "s1", "s2", "s3" ], "rounding": "half-even", "decimals": 1
+                }
+              ]
+            },
+            {
+              "key": "sampleNames",
+              "label": "样品名称对照",
+              "type": "table",
+              "help": "列出样品 1/2/3 对应的实际样品名与批号，便于追溯",
+              "columns": [
+                { "key": "slot", "label": "列位", "type": "text" },
+                { "key": "sampleName", "label": "样品名称", "type": "text" },
+                { "key": "batchNo", "label": "批号", "type": "text" }
+              ]
+            }
+          ]
+        },
+        {
+          "key": "conclusion",
+          "title": "结论与签署",
+          "fields": [
+            { "key": "result", "label": "总体结论", "type": "select", "options": [ "符合规定", "不符合规定" ] },
+            { "key": "analyst", "label": "检验人", "type": "text" },
+            { "key": "reviewer", "label": "复核人", "type": "text" },
+            { "key": "remark", "label": "备注", "type": "textarea", "maxLength": 1000 }
+          ]
+        }
+      ]
+    }
+    """;
+
 }

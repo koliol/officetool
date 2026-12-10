@@ -273,10 +273,18 @@ public class ApssExtractionTests
     {
         foreach (var definition in BuiltInContent.Definitions)
         {
-            var rule = ExtractionRule.Parse(definition.RuleJson);
             var schema = FormSchema.Validate(definition.TemplateSchema).Schema;
 
             Assert.NotNull(schema);
+
+            // 只播种模板、暂未配规则的内置项（如糖型记录）跳过规则校验
+            if (string.IsNullOrWhiteSpace(definition.RuleCode))
+            {
+                continue;
+            }
+
+            var rule = ExtractionRule.Parse(definition.RuleJson);
+
             Assert.Equal(definition.TemplateCode, rule.TemplateCode);
 
             var index = schema!.FieldIndex();

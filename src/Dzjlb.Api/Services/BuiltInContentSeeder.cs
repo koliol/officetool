@@ -29,7 +29,13 @@ public static class BuiltInContentSeeder
         foreach (var definition in BuiltInContent.Definitions)
         {
             changed |= await SeedTemplateAsync(db, definition, now, logger, ct);
-            changed |= await SeedRuleAsync(db, definition, now, logger, ct);
+
+            // 有的内置模板暂时没有配套规则（如糖型记录：峰表到糖型行的映射待确认），
+            // RuleCode 为空就只播种模板，不要凭空造一条没有内容的规则。
+            if (!string.IsNullOrWhiteSpace(definition.RuleCode))
+            {
+                changed |= await SeedRuleAsync(db, definition, now, logger, ct);
+            }
         }
 
         if (changed)

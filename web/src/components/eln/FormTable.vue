@@ -156,6 +156,37 @@ function computeValue(op, columnKey) {
   }
 }
 
+/**
+ * 横向求和：把若干固定行的同一列加起来（如 总Man糖 = Man4 + Man5 + Man6）。
+ *
+ * 参与求和的行由模板显式列出，不按命名推断 —— 糖型归组（例如"含半乳糖且
+ * 唾液酸数不相等"）是受监管的计算口径，必须能在模板里被审核。
+ */
+function sumOfRows(rowKeys, columnKey) {
+  if (!Array.isArray(rowKeys) || rowKeys.length === 0) return ''
+
+  const labels = rowLabels.value
+  let sum = 0
+  let seen = 0
+
+  rows.value.forEach((row, index) => {
+    const label = String(labels[index] ?? '')
+    if (!rowKeys.includes(label)) return
+
+    const value = row[columnKey]
+    if (value === '' || value === null || value === undefined) return
+
+    const number = Number(value)
+    if (!Number.isFinite(number)) return
+
+    sum += number
+    seen += 1
+  })
+
+  // 一行都没填就留空：显示 0 会被读成"合计为 0"，与"还没填"是两件事
+  return seen === 0 ? '' : sum
+}
+
 const computedRows = computed(() => {
   const list = props.field.computedRows ?? props.field.computed
   return Array.isArray(list) ? list : []
@@ -169,7 +200,9 @@ function computedCellFor(computedRow, column) {
 
   if (!scope.includes(column.key)) return ''
 
-  const raw = computeValue(computedRow.op, column.key)
+  const raw = computedRow.op === 'sumrows'
+    ? sumOfRows(computedRow.rows, column.key)
+    : computeValue(computedRow.op, column.key)
 
   if (raw === '' || !Number.isFinite(raw)) return ''
 

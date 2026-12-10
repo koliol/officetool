@@ -23,7 +23,7 @@ public static partial class FormSchema
     public const int MaxFixedRows = 60;
 
     /// <summary>计算行支持的口径。前端渲染与打印也按这套实现。</summary>
-    public static readonly string[] ComputedOperations = ["avg", "rsd", "sum", "min", "max"];
+    public static readonly string[] ComputedOperations = ["avg", "rsd", "sum", "min", "max", "sumrows"];
 
     /// <summary>
     /// 计算结果的修约口径。
@@ -371,7 +371,7 @@ public static partial class FormSchema
 
                 // 两级表头：Group 相同的相邻列会被渲染成一个跨列父表头。
                 // 允许分组不连续（中间插了无分组列），渲染时按连续段合并即可。
-                computedRows = ReadComputedRows(element, path, columnKeys, errors, ref failed);
+                computedRows = ReadComputedRows(element, path, columnKeys, rowLabels, errors, ref failed);
             }
         }
 
@@ -406,6 +406,7 @@ public static partial class FormSchema
         JsonElement element,
         string path,
         HashSet<string> columnKeys,
+        IReadOnlyList<string> rowLabels,
         List<string> errors,
         ref bool failed)
     {
@@ -486,7 +487,41 @@ public static partial class FormSchema
                 continue;
             }
 
-            result.Add(new TableComputedRow(label, op, columns, rounding, decimals));
+            // 纵向求和（sumrows）：只对固定行表格有意义，行必须真实存在。
+            // 为什么要显式列出参与求和的行，而不是让系统按命名猜：
+            // 糖型的归组口径（如"含半乳糖但不含等数唾液酸"）是受监管的计算，
+            // 写在模板里能被审核，藏在代码里不行。
+            var rows = ReadStringArray(rowElement, "rows");
+
+            if (op == "sumrows")
+            {
+                if (rowLabels.Count == 0)
+                {
+                    errors.Add($"{rowPath}（sumrows）只能用于带 rowLabels 的固定行表格。");
+                    failed = true;
+                    continue;
+                }
+
+                if (rows.Count == 0)
+                {
+                    errors.Add($"{rowPath}（sumrows）必须提供 rows（参与求和的行）。");
+                    failed = true;
+                    continue;
+                }
+
+                var unknownRows = rows
+                    .Where(r => !rowLabels.Contains(r, StringComparer.Ordinal))
+                    .ToList();
+
+                if (unknownRows.Count > 0)
+                {
+                    errors.Add($"{rowPath}.rows 引用了不存在的行：{string.Join(" / ", unknownRows)}");
+                    failed = true;
+                    continue;
+                }
+            }
+
+            result.Add(new TableComputedRow(label, op, columns, rounding, decimals, rows));
         }
 
         return result;
@@ -681,9 +716,14 @@ public sealed record FormColumn(
 /// 单向修约的意义：宁可把波动报大一点，也不能因修约把超限结果抹回限内。
 /// </param>
 /// <param name="Decimals">保留小数位；-1 表示按列精度或原值输出。</param>
+/// <param name="Rows">
+/// sumrows 口径下参与求和的固定行标签（横向求和：把几行的值加起来放进本行）。
+/// 其他口径忽略此项。
+/// </param>
 public sealed record TableComputedRow(
     string Label,
     string Op,
     IReadOnlyList<string> Columns,
     string Rounding = "none",
-    int Decimals = -1);
+    int Decimals = -1,
+    IReadOnlyList<string>? Rows = null);
