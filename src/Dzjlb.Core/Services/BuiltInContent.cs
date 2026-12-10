@@ -87,7 +87,7 @@ public static class BuiltInContent
             string.Empty,
             "（暂未配置提取规则：Empower ProA-HPLC 报告样本尚未提供）",
             string.Empty,
-            1),
+            ExpressionVersion),
     ];
 
     /// <summary>不溶性微粒检查记录模板编码。</summary>
@@ -760,7 +760,7 @@ public static class BuiltInContent
     /// v1 为「糖型竖排 + 3 个样品列」；v2 改为「一行一个样品」——
     /// 糖型一次可能做几十个样品，固定样品列在第 4 个样品起就用不了了。
     /// </summary>
-    public const int GlycanTypeVersion = 2;
+    public const int GlycanTypeVersion = 3;
 
     /// <summary>
     /// 糖型分析记录的表单定义（依据《糖型模板.docx》）。
@@ -954,7 +954,8 @@ public static class BuiltInContent
                 {
                   "key": "columnSn",
                   "label": "色谱柱 SN",
-                  "type": "text"
+                  "type": "text",
+                  "printBlank": true
                 },
                 {
                   "key": "mobileALot",
@@ -1331,6 +1332,9 @@ public static class BuiltInContent
 
     public const string ExpressionTemplateName = "表达量测定记录（ProA-HPLC）";
 
+    /// <summary>v1 无 printBlank；v2 起仪器/色谱柱编号打印留白（现场手写）。</summary>
+    public const int ExpressionVersion = 2;
+
     /// <summary>
     /// 表达量记录的表单定义（依据《表达量模板.docx》与表达量 SOP）。
     ///
@@ -1402,7 +1406,8 @@ public static class BuiltInContent
                   "key": "instrumentNo",
                   "label": "HPLC 编号",
                   "type": "text",
-                  "required": true
+                  "required": true,
+                  "printBlank": true
                 }
               ]
             },
@@ -1422,7 +1427,8 @@ public static class BuiltInContent
                   "key": "instrumentNo2",
                   "label": "HPLC 编号",
                   "type": "text",
-                  "required": true
+                  "required": true,
+                  "printBlank": true
                 },
                 {
                   "key": "lunaticNo",
@@ -1536,7 +1542,8 @@ public static class BuiltInContent
                 {
                   "key": "columnNo",
                   "label": "色谱柱编号",
-                  "type": "text"
+                  "type": "text",
+                  "printBlank": true
                 },
                 {
                   "key": "mobileALot",
@@ -1565,7 +1572,8 @@ public static class BuiltInContent
                 {
                   "key": "columnNo2",
                   "label": "色谱柱编号",
-                  "type": "text"
+                  "type": "text",
+                  "printBlank": true
                 },
                 {
                   "key": "mobileALot2",
