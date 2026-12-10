@@ -38,12 +38,12 @@ assert head.lstrip().startswith(b"{"), f"文件被加密或不是 JSON：{head.h
    - 项目没有某类糖型时**不生成**该合计行。
 4. **拼模板 JSON**：结构按现有内置糖型模板（`sections: [procedure, suitability, result, conclusion]`），
    只替换 `result.items` 的列；规程文字用 SOP 原文（`mixed` 块，参数用 `{{key}}` 占位）。
-5. **导入**：`POST /api/form-templates`，body 见下。
+5. **导入**：`POST /api/form-templates/import`（按 code 幂等：不存在则新建，存在则更新版本），body 见下。
 
 ## 导入接口
 
 ```
-POST /api/form-templates
+POST /api/form-templates/import
 Content-Type: application/json
 
 { "code": "GLYCAN_TYPE_QL2637", "name": "QL2637 糖型分析记录",
@@ -60,4 +60,4 @@ Content-Type: application/json
 - [ ] 每个 `{{key}}` 都能在对应块的 `fields` 里找到，反之亦然
 - [ ] 表格列 key 不重复；合计列引用的列都存在
 - [ ] 文件头是 `{`（未被 DLP 加密）
-- [ ] 导入返回 201/200，且 `GET /api/form-templates?keyword=<code>` 能查到
+- [ ] 导入返回 200/201，且 `GET /api/form-templates?keyword=<code>` 能查到
