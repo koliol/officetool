@@ -10,8 +10,26 @@
  * 通过 `set(key, value)` 事件往上抛。容器不产生自己的嵌套对象 ——
  * 校验、提取、导出因此都不必认识"嵌套"这件事。
  */
-import { computed } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import FormTable from './FormTable.vue'
+import { instrumentApi } from '../../api'
+
+/**
+ * 仪器台账选项缓存：一个表单里可能有多个"仪器编号"字段，
+ * 不缓存的话每个字段各打一次请求。数据量小、变动极低，会话级缓存足够。
+ */
+let instrumentOptionsPromise = null
+
+function loadInstrumentOptions() {
+  if (!instrumentOptionsPromise) {
+    instrumentOptionsPromise = instrumentApi.options().catch((error) => {
+      instrumentOptionsPromise = null
+      throw error
+    })
+  }
+
+  return instrumentOptionsPromise
+}
 
 const props = defineProps({
   field: { type: Object, required: true },
@@ -22,6 +40,28 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['set'])
+
+/** optionsFrom 的字段，选项来自台账而不是模板里写死的清单。 */
+const remoteOptions = ref([])
+
+onMounted(async () => {
+  const source = props.field?.optionsFrom
+
+  if (!source) return
+
+  try {
+    const data = await loadInstrumentOptions()
+    remoteOptions.value = source === 'instruments.model' ? (data.models ?? []) : (data.serialNos ?? [])
+  } catch {
+    // 取不到就留空：下拉空着比胡乱给几个选项安全，用户会来问而不是选错
+    remoteOptions.value = []
+  }
+})
+
+const selectOptions = computed(() => {
+  const local = Array.isArray(props.field?.options) ? props.field.options : []
+  return local.length > 0 ? local : remoteOptions.value
+})
 
 const DATE_FORMAT = 'YYYY-MM-DD'
 const DATETIME_FORMAT = 'YYYY-MM-DDTHH:mm:ss'
@@ -187,7 +227,7 @@ function onDateChange(key, withTime, value) {
         class="w-full"
         @update:model-value="(v) => set(field.key, field.multiple ? (v ?? []) : (v ?? ''))"
       >
-        <el-option v-for="option in field.options" :key="option" :label="option" :value="option" />
+        <el-option v-for="option in selectOptions" :key="option" :label="option" :value="option" />
       </el-select>
 
       <el-checkbox

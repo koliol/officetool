@@ -157,6 +157,20 @@ export const systemApi = {
   logs: (params) => client.get('/logs', { params }).then((r) => r.data),
 }
 
+export const instrumentApi = {
+  /** 台账维护用：默认只在用的；includeDisabled=true 看全部 */
+  list: (params) => client.get('/instruments', { params }).then((r) => r.data),
+
+  /**
+   * 模板取选项用：只返回在用的「型号 / 编号」两列。
+   * 单独一个接口而不是复用 list，是为了让下拉不必拿到备注、时间这些管理字段。
+   */
+  options: () => client.get('/instruments/options').then((r) => r.data),
+
+  create: (body) => client.post('/instruments', body).then((r) => r.data),
+  update: (id, body) => client.put(`/instruments/${id}`, body).then((r) => r.data),
+}
+
 export const authApi = {
   /**
    * 当前身份。前端启动第一个请求就打这里。
