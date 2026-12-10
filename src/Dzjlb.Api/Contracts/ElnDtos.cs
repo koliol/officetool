@@ -49,7 +49,12 @@ public sealed record CopyFormTemplateRequest(string? Code, string? Name);
 
 // ── ELN：记录 ────────────────────────────────────────────────────────────
 
-public sealed record CreateFormRecordRequest(int TemplateId, string Project, string Check, string? Title);
+public sealed record CreateFormRecordRequest(
+    int TemplateId,
+    string Project,
+    string Check,
+    string? Title,
+    IReadOnlyList<string>? EnabledModules = null);
 
 /// <summary>保存草稿：整份数据覆盖写（表单总是整体提交，不做字段级 diff）。</summary>
 public sealed record SaveRecordDataRequest(JsonElement Data, string? Reason = null);
