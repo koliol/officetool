@@ -41,6 +41,15 @@ public class FormTemplate
     /// <summary>停用后不再出现在「新建记录」的模板选择里，但不影响已建的记录。</summary>
     public bool IsEnabled { get; set; } = true;
 
+    /// <summary>
+    /// 归属：Platform（各项目可用）或 Project（仅该项目可用）。
+    /// 项目专属模板混进其他项目的选择列表，是"选错模板"最常见的来源。
+    /// </summary>
+    public string Scope { get; set; } = "Platform";
+
+    /// <summary>Scope=Project 时的归属项目。</summary>
+    public int? ProjectId { get; set; }
+
     /// <summary>随代码发布的内置模板（可停用、可复制后改，不建议删除）。</summary>
     public bool IsBuiltIn { get; set; }
 
@@ -230,6 +239,15 @@ public class ExtractionRuleDefinition
     public string RuleJson { get; set; } = "{}";
 
     public bool IsEnabled { get; set; } = true;
+
+    /// <summary>
+    /// 适用范围 JSON：项目 / 检项 / 仪器类型 / 报告类型，留空的维度表示不限制。
+    /// 同一份结果可能被多条规则匹配，靠"维度命中数 + 优先级"决定谁生效。
+    /// </summary>
+    public string ScopeJson { get; set; } = "{}";
+
+    /// <summary>同分时的优先级，大者优先。</summary>
+    public int Priority { get; set; }
 
     /// <summary>内置规则：允许停用；删除前需确认没有解析记录引用。</summary>
     public bool IsBuiltIn { get; set; }
