@@ -27,6 +27,7 @@ export const routes = [
   { path: '/admin/groups', name: 'admin-groups', title: '用户组', admin: true },
   { path: '/admin/acl', name: 'admin-acl', title: '授权配置', admin: true },
   { path: '/admin/rules', name: 'admin-rules', title: '提取规则', admin: true },
+  { path: '/admin/instruments', name: 'admin-instruments', title: '仪器台账', admin: true },
   { path: '/login', name: 'login', title: '登录', anonymous: true },
   { path: '/forbidden', name: 'forbidden', title: '无权访问', anonymous: true },
 ]
