@@ -172,6 +172,9 @@ public class RecordRevision
     /// <summary>修改前的数据快照。</summary>
     public string DataJson { get; set; } = "{}";
 
+    /// <summary>修改前的结构快照。模块可事后增减，只存数据答不出「那一版该有哪些模块」。</summary>
+    public string SchemaJson { get; set; } = "{}";
+
     public string? Reason { get; set; }
 
     public string? ChangedBy { get; set; }

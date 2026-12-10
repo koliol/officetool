@@ -45,7 +45,7 @@ public sealed class FormRecordsController(
     /// <summary>保存草稿。整份覆盖写 —— 表单提交天然是整体语义。</summary>
     [HttpPut("{id:int}/data")]
     public Task<FormRecordDto> SaveDraft(int id, [FromBody] SaveRecordDataRequest request, CancellationToken ct) =>
-        _records.SaveDraftAsync(id, request.Data, request.Reason, ct);
+        _records.SaveDraftAsync(id, request.Data, request.Reason, ct: ct);
 
     [HttpPost("{id:int}/submit")]
     public Task<FormRecordDto> Submit(int id, CancellationToken ct) => _records.SubmitAsync(id, ct);

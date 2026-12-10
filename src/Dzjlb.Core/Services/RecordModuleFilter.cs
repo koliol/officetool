@@ -64,6 +64,14 @@ public static class RecordModuleFilter
         });
     }
 
+    /// <summary>同 <see cref="Apply(string, IReadOnlyCollection{string}?)"/>，并告诉调用方结构是否真的变了。</summary>
+    public static string Apply(string schemaJson, IReadOnlyCollection<string>? enabledKeys, out bool changed)
+    {
+        var result = Apply(schemaJson, enabledKeys);
+        changed = !string.Equals(result, schemaJson, StringComparison.Ordinal);
+        return result;
+    }
+
     /// <summary>列出模板里的模块（section key），供新建记录时勾选。</summary>
     public static IReadOnlyList<(string Key, string Title)> Modules(string schemaJson)
     {

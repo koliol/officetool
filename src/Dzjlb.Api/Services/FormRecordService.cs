@@ -263,6 +263,7 @@ public sealed class FormRecordService(
         int id,
         JsonElement data,
         string? reason = null,
+        IReadOnlyList<string>? enabledModules = null,
         CancellationToken ct = default)
     {
         var current = await CurrentAccessAsync(ct);
@@ -272,7 +273,10 @@ public sealed class FormRecordService(
         EnsureNotVoided(record);
 
         var json = NormalizeData(data);
-        var schema = FormSchema.Validate(record.TemplateSchemaJson).Schema;
+
+        // 模块增减只改这条记录的结构快照；模板不动。
+        var schemaJson = RecordModuleFilter.Apply(record.TemplateSchemaJson, enabledModules, out var modulesChanged);
+        var schema = FormSchema.Validate(schemaJson).Schema;
 
         // 草稿只校验"填了的部分必须合法"，允许半成品
         var errors = RecordDataValidator.Validate(schema, data, requireComplete: false);
@@ -286,9 +290,9 @@ public sealed class FormRecordService(
         // 顺序不能反 —— 写入失败时宁愿没改，也不能改了却没留痕。
         if (record.Status == RecordStatus.Submitted)
         {
-            if (string.Equals(record.DataJson, json, StringComparison.Ordinal))
+            if (!modulesChanged && string.Equals(record.DataJson, json, StringComparison.Ordinal))
             {
-                // 内容没变就不该产生一个空修订，否则修订历史里全是噪声
+                // 内容与结构都没变，才不该产生空修订，否则修订历史里全是噪声
                 return await GetAsync(id, ct);
             }
 
@@ -299,6 +303,9 @@ public sealed class FormRecordService(
                 RecordId = record.Id,
                 Revision = nextRevision,
                 DataJson = record.DataJson,
+
+                // 结构也会变（模块增减），只存数据的话事后答不出"那一版该有哪些模块"
+                SchemaJson = record.TemplateSchemaJson,
                 Reason = string.IsNullOrWhiteSpace(reason) ? null : reason.Trim(),
                 ChangedBy = _context.UserName,
                 ChangedAt = DateTime.Now,
@@ -308,6 +315,13 @@ public sealed class FormRecordService(
         }
 
         record.DataJson = json;
+        record.TemplateSchemaJson = schemaJson;
+
+        if (enabledModules is not null)
+        {
+            record.EnabledModulesJson = JsonSerializer.Serialize(enabledModules);
+        }
+
         record.UpdatedAt = DateTime.Now;
         record.UpdatedBy = _context.UserName;
 
