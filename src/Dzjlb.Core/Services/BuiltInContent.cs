@@ -1105,12 +1105,12 @@ public static class BuiltInContent
                   "type": "text"
                 },
                 {
-                  "key": "g0GlcNac",
+                  "key": "g0glcnac",
                   "label": "G0-GlcNac",
                   "type": "number"
                 },
                 {
-                  "key": "g0fGlcNac",
+                  "key": "g0fglcnac",
                   "label": "G0F-GlcNac",
                   "type": "number"
                 },
@@ -1187,7 +1187,7 @@ public static class BuiltInContent
                   "computed": {
                     "op": "sumcolumns",
                     "columns": [
-                      "g0GlcNac",
+                      "g0glcnac",
                       "g0",
                       "man5",
                       "g1",
@@ -1243,7 +1243,7 @@ public static class BuiltInContent
                   "computed": {
                     "op": "sumcolumns",
                     "columns": [
-                      "g0GlcNac",
+                      "g0glcnac",
                       "g0",
                       "man5",
                       "g1",

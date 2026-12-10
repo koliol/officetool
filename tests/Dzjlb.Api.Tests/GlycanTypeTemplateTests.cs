@@ -47,7 +47,7 @@ public class GlycanTypeTemplateTests
             .ToDictionary(c => c.Label, c => c.Computation!.SumColumns ?? []);
 
         Assert.Equal(new[] { "man5" }, computed["总Man糖"]);
-        Assert.Equal(new[] { "g0GlcNac", "g0", "man5", "g1", "g1p" }, computed["总非F糖"]);
+        Assert.Equal(new[] { "g0glcnac", "g0", "man5", "g1", "g1p" }, computed["总非F糖"]);
         Assert.Equal(new[] { "g1", "g1p", "g1f", "g1fp", "g2f", "g2fs1" }, computed["总G糖"]);
         Assert.Equal(new[] { "g2fs1", "g2fs2" }, computed["总SA糖"]);
     }
@@ -61,8 +61,8 @@ public class GlycanTypeTemplateTests
     {
         var values = new Dictionary<string, decimal>
         {
-            ["g0GlcNac"] = 0.603m,
-            ["g0fGlcNac"] = 1.174m,
+            ["g0glcnac"] = 0.603m,
+            ["g0fglcnac"] = 1.174m,
             ["g0"] = 3.082m,
             ["g0f"] = 72.851m,
             ["man5"] = 3.418m,
