@@ -348,3 +348,31 @@ public class ExtractionRun
 
     public string? CreatedBy { get; set; }
 }
+
+/// <summary>
+/// 仪器台账：型号 + 编号，全公司共用一张表。
+///
+/// 模板里的「仪器型号 / 编号」必须引用这里，而不是各自写死选项：
+/// 写死的话，每添一台仪器就要改一遍所有模板，而且改漏的模板会静默沿用旧清单。
+/// </summary>
+public class Instrument
+{
+    public int Id { get; set; }
+
+    /// <summary>型号，如 Waters e2695、APSS-2000。</summary>
+    public string Model { get; set; } = string.Empty;
+
+    /// <summary>内部编号/资产号。同一型号可以有多台，靠它区分。</summary>
+    public string SerialNo { get; set; } = string.Empty;
+
+    /// <summary>停用后不再出现在新建记录的选择里，但历史记录引用的编号照旧可读。</summary>
+    public bool IsActive { get; set; } = true;
+
+    public string Remark { get; set; } = string.Empty;
+
+    public DateTime CreatedAt { get; set; }
+
+    public DateTime UpdatedAt { get; set; }
+
+    public string? UpdatedBy { get; set; }
+}

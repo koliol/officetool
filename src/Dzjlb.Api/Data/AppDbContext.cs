@@ -8,6 +8,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 {
     public DbSet<Project> Projects => Set<Project>();
 
+    public DbSet<Instrument> Instruments => Set<Instrument>();
+
     public DbSet<CheckItem> Checks => Set<CheckItem>();
 
     public DbSet<Template> Templates => Set<Template>();
