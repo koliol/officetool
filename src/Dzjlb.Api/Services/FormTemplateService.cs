@@ -130,6 +130,7 @@ public sealed partial class FormTemplateService(
             SchemaJson = schemaJson,
             IsEnabled = request.IsEnabled ?? true,
             IsBuiltIn = false,
+            Scope = NormalizeScope(request.Scope, request.ProjectId),
             ProjectId = request.ProjectId,
             CreatedAt = now,
             UpdatedAt = now,
@@ -183,6 +184,8 @@ public sealed partial class FormTemplateService(
                 SchemaJson = schemaJson,
                 IsEnabled = request.IsEnabled ?? true,
                 IsBuiltIn = false,
+                Scope = NormalizeScope(request.Scope, request.ProjectId),
+                ProjectId = request.ProjectId,
                 CreatedAt = now,
                 UpdatedAt = now,
                 UpdatedBy = actor,
@@ -206,6 +209,8 @@ public sealed partial class FormTemplateService(
         existing.Category = request.Category?.Trim() ?? existing.Category;
         existing.Description = request.Description?.Trim() ?? existing.Description;
         existing.Version += 1;
+        existing.Scope = NormalizeScope(request.Scope, request.ProjectId, existing.Scope);
+        existing.ProjectId = request.ProjectId ?? existing.ProjectId;
         existing.UpdatedAt = now;
         existing.UpdatedBy = actor;
 
@@ -428,6 +433,23 @@ public sealed partial class FormTemplateService(
         return validation.Schema is null
             ? 0
             : FormDefinition.Flatten(validation.Schema.Sections.SelectMany(s => s.Fields)).Count();
+    }
+
+    /// <summary>
+    /// 归属归一：只有 Platform / Project 两个值。
+    /// Scope=Project 却没给 ProjectId 时退回 Platform ——
+    /// 否则这条模板会落进「谁都查不到」的缝隙：团队以为建好了，实际全项目都看不见。
+    /// </summary>
+    private static string NormalizeScope(string? scope, int? projectId, string? fallback = null)
+    {
+        var value = (scope ?? fallback ?? "Platform").Trim();
+
+        if (!string.Equals(value, "Project", StringComparison.OrdinalIgnoreCase))
+        {
+            return "Platform";
+        }
+
+        return projectId is > 0 ? "Project" : "Platform";
     }
 
     private static FormTemplateDto ToDto(FormTemplate template)
