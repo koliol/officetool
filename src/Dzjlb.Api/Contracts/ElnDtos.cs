@@ -125,7 +125,7 @@ public sealed record FormRecordDto(
 
 // ── ELN：提取 ────────────────────────────────────────────────────────────
 
-public sealed record ExtractRecordRequest(int RuleId, int? FileId);
+public sealed record ExtractRecordRequest(int? RuleId, int? FileId);
 
 public sealed record ExtractionFieldDto(
     string Field,

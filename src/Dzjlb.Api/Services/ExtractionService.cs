@@ -71,9 +71,11 @@ public sealed class ExtractionService(
 
         FormRecordService.RequireLevel(current, record.CheckId, AccessLevel.Write, "执行解析");
 
-        var rule = await _db.ExtractionRuleDefinitions.AsNoTracking()
-                       .FirstOrDefaultAsync(r => r.Id == request.RuleId, ct)
-                   ?? throw new NotFoundException($"规则不存在：{request.RuleId}");
+        var rule = request.RuleId is { } requestedId
+            ? await _db.ExtractionRuleDefinitions.AsNoTracking()
+                  .FirstOrDefaultAsync(r => r.Id == requestedId, ct)
+              ?? throw new NotFoundException($"规则不存在：{requestedId}")
+            : await SelectRuleForRecordAsync(record, ct);
 
         if (!rule.IsEnabled)
         {
@@ -251,6 +253,80 @@ public sealed class ExtractionService(
     /// 规则可见性：启用 + （超管看全部 / 非超管要求范围命中）。
     /// 范围命中 = 记录所在检项被单独授权，或整个项目被授权。
     /// </summary>
+
+    /// <summary>
+    /// 未指定规则时按适用范围自动选：项目 / 检项 / 仪器 / 报告类型四维，
+    /// 命中维度越多越具体，同分看 priority；仍并列则拒绝执行并要求指定。
+    ///
+    /// 不同规则并行处理"同一份结果模板"的情况在这里收口：宁可不解析，
+    /// 也不能随手挑一条——选错规则的效果是"数据填进去了但填错地方"。
+    /// </summary>
+    private async Task<ExtractionRuleDefinition> SelectRuleForRecordAsync(FormRecord record, CancellationToken ct)
+    {
+        var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == record.ProjectId, ct);
+        var check = await _db.Checks.AsNoTracking().FirstOrDefaultAsync(c => c.Id == record.CheckId, ct);
+
+        var context = new RuleScope(
+            ProjectCode: project?.Name,
+            ItemCode: check?.Name);
+
+        var current = await _records.CurrentAccessAsync(ct);
+        var visible = await LoadVisibleRulesAsync(current, record, ct);
+
+        var candidates = visible
+            .Select(r => new RuleCandidate(r.Code, ScopeOf(r), r.Priority))
+            .ToList();
+
+        var result = RuleScopeMatcher.Match(candidates, context);
+
+        if (result.Ties.Count > 1)
+        {
+            throw new ConflictException(
+                "有多条规则同样具体，请指定规则后重试：" + string.Join(" / ", result.Ties.Select(t => t.Code)));
+        }
+
+        if (result.Best is null)
+        {
+            throw new BadRequestException("没有与当前项目/检项匹配的提取规则，请指定规则。");
+        }
+
+        return visible.First(r => r.Code == result.Best.Code);
+    }
+
+    private static RuleScope ScopeOf(ExtractionRuleDefinition rule)
+    {
+        if (string.IsNullOrWhiteSpace(rule.ScopeJson))
+        {
+            return RuleScope.Empty;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(rule.ScopeJson);
+
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return RuleScope.Empty;
+            }
+
+            string? Read(string name) =>
+                document.RootElement.TryGetProperty(name, out var value) &&
+                value.ValueKind == JsonValueKind.String
+                    ? value.GetString()
+                    : null;
+
+            return new RuleScope(
+                ProjectCode: Read("projectCode"),
+                ItemCode: Read("itemCode"),
+                InstrumentKind: Read("instrumentKind"),
+                ReportKind: Read("reportKind"));
+        }
+        catch (JsonException)
+        {
+            return RuleScope.Empty;
+        }
+    }
+
     private async Task<List<ExtractionRuleDefinition>> LoadVisibleRulesAsync(
         UserAccess current,
         FormRecord record,
