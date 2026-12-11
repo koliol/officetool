@@ -190,15 +190,6 @@ onMounted(load)
             <template v-if="canMaintain">
               <el-button link type="primary" size="small" @click="openEditor(row)">编辑</el-button>
               <el-button link size="small" @click="copyTemplate(row)">复制</el-button>
-            <el-button
-              v-if="!row.isBuiltIn"
-              link
-              type="danger"
-              size="small"
-              @click="removeTemplate(row)"
-            >
-              删除
-            </el-button>
               <el-button link size="small" @click="toggleEnabled(row)">
                 {{ row.isEnabled ? '停用' : '启用' }}
               </el-button>
