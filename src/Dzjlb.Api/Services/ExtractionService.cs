@@ -255,34 +255,67 @@ public sealed class ExtractionService(
     /// </summary>
 
     /// <summary>
-    /// 未指定规则时按适用范围自动选：项目 / 检项 / 仪器 / 报告类型四维，
-    /// 命中维度越多越具体，同分看 priority；仍并列则拒绝执行并要求指定。
+    /// 未指定规则时按适用范围自动选。
     ///
-    /// 不同规则并行处理"同一份结果模板"的情况在这里收口：宁可不解析，
-    /// 也不能随手挑一条——选错规则的效果是"数据填进去了但填错地方"。
+    /// 范围的**真实来源是 ExtractionRuleScopes 表**（按项目/检项），
+    /// 不是规则上的 ScopeJson 字段 —— 后者是历史遗留，管理端从未写入。
+    /// 曾经按 ScopeJson 解析，结果所有规则都被当成"通配"，自动选等于按优先级瞎挑。
+    ///
+    /// 一条规则可以有多条范围（项目级 + 检项级），逐条转成候选：
+    /// 检项级维度更多、更具体，自然胜出；没有任何范围的规则是平台规则，通配。
+    ///
+    /// 并列（可解释的"同样具体"）时拒绝执行并要求用户指定，不静默取第一条。
     /// </summary>
     private async Task<ExtractionRuleDefinition> SelectRuleForRecordAsync(FormRecord record, CancellationToken ct)
     {
-        var project = await _db.Projects.AsNoTracking().FirstOrDefaultAsync(p => p.Id == record.ProjectId, ct);
-        var check = await _db.Checks.AsNoTracking().FirstOrDefaultAsync(c => c.Id == record.CheckId, ct);
-
-        var context = new RuleScope(
-            ProjectCode: project?.Name,
-            ItemCode: check?.Name);
-
         var current = await _records.CurrentAccessAsync(ct);
         var visible = await LoadVisibleRulesAsync(current, record, ct);
 
-        var candidates = visible
-            .Select(r => new RuleCandidate(r.Code, ScopeOf(r), r.Priority))
-            .ToList();
+        var project = await _db.Projects.AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == record.ProjectId, ct);
+        var check = await _db.Checks.AsNoTracking()
+            .FirstOrDefaultAsync(c => c.Id == record.CheckId, ct);
+
+        var context = new RuleScope(project?.Name, check?.Name);
+
+        var ruleIds = visible.Select(r => r.Id).ToList();
+
+        var scopes = await _db.ExtractionRuleScopes.AsNoTracking()
+            .Include(s => s.Project)
+            .Include(s => s.Check)
+            .Where(s => ruleIds.Contains(s.RuleId))
+            .ToListAsync(ct);
+
+        var candidates = new List<RuleCandidate>();
+
+        foreach (var rule in visible)
+        {
+            var rows = scopes.Where(s => s.RuleId == rule.Id).ToList();
+
+            if (rows.Count == 0)
+            {
+                // 没有任何范围 = 平台规则，对所有项目/检项生效
+                candidates.Add(new RuleCandidate(rule.Code, RuleScope.Empty, rule.Priority));
+                continue;
+            }
+
+            foreach (var row in rows)
+            {
+                candidates.Add(new RuleCandidate(
+                    rule.Code,
+                    new RuleScope(row.Project?.Name, row.Check?.Name),
+                    rule.Priority));
+            }
+        }
 
         var result = RuleScopeMatcher.Match(candidates, context);
 
-        if (result.Ties.Count > 1)
+        var tiedCodes = result.Ties.Select(t => t.Code).Distinct().ToList();
+
+        if (tiedCodes.Count > 1)
         {
             throw new ConflictException(
-                "有多条规则同样具体，请指定规则后重试：" + string.Join(" / ", result.Ties.Select(t => t.Code)));
+                "有多条规则同样具体，请指定规则后重试：" + string.Join(" / ", tiedCodes));
         }
 
         if (result.Best is null)
@@ -291,40 +324,6 @@ public sealed class ExtractionService(
         }
 
         return visible.First(r => r.Code == result.Best.Code);
-    }
-
-    private static RuleScope ScopeOf(ExtractionRuleDefinition rule)
-    {
-        if (string.IsNullOrWhiteSpace(rule.ScopeJson))
-        {
-            return RuleScope.Empty;
-        }
-
-        try
-        {
-            using var document = JsonDocument.Parse(rule.ScopeJson);
-
-            if (document.RootElement.ValueKind != JsonValueKind.Object)
-            {
-                return RuleScope.Empty;
-            }
-
-            string? Read(string name) =>
-                document.RootElement.TryGetProperty(name, out var value) &&
-                value.ValueKind == JsonValueKind.String
-                    ? value.GetString()
-                    : null;
-
-            return new RuleScope(
-                ProjectCode: Read("projectCode"),
-                ItemCode: Read("itemCode"),
-                InstrumentKind: Read("instrumentKind"),
-                ReportKind: Read("reportKind"));
-        }
-        catch (JsonException)
-        {
-            return RuleScope.Empty;
-        }
     }
 
     private async Task<List<ExtractionRuleDefinition>> LoadVisibleRulesAsync(
