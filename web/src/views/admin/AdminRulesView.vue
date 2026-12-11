@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import ImportPanel from '../../components/eln/ImportPanel.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { elnApi, projectApi } from '../../api'
 import { useAppStore } from '../../store'
@@ -157,9 +158,11 @@ onMounted(load)
       <div>
         <h1 class="page-head__title">提取规则</h1>
         <p class="page-head__sub">
-          规则由产品内置并随版本升级；在这里启用规则并设置生效范围，用户在范围内填写记录时即可选用
+          在这里导入规则、启用规则并设置生效范围，用户在范围内填写记录时即可选用
         </p>
       </div>
+
+      <ImportPanel kind="rules" label="导入规则" @done="load" />
     </div>
 
     <div v-loading="loading" class="ot-panel rules-panel">

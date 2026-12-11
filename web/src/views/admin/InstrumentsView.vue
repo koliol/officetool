@@ -9,6 +9,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { instrumentApi } from '../../api'
+import ImportPanel from '../../components/eln/ImportPanel.vue'
 
 const rows = ref([])
 const loading = ref(false)
@@ -111,6 +112,7 @@ onMounted(reload)
       <el-button @click="reload">查询</el-button>
       <el-checkbox v-model="includeDisabled" @change="reload">显示已停用</el-checkbox>
       <div class="spacer" />
+      <ImportPanel kind="instruments" label="导入仪器" @done="reload" />
       <el-button type="primary" @click="openCreate">新增仪器</el-button>
     </div>
 

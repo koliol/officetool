@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
+import ImportPanel from '../components/eln/ImportPanel.vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { navigate } from '../router'
 import { elnApi } from '../api'
@@ -130,6 +131,8 @@ onMounted(load)
             <el-icon><Search /></el-icon>
           </template>
         </el-input>
+
+        <ImportPanel v-if="canMaintain" kind="templates" label="导入模板" @done="load" />
 
         <el-button v-if="canMaintain" type="primary" @click="openEditor(null)">
           <el-icon><Plus /></el-icon>&nbsp;新建模板
