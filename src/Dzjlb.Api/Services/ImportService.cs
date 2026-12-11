@@ -69,7 +69,9 @@ public sealed class ImportService(
 
                 if (action == "created") created++; else updated++;
             }
-            catch (Exception ex) when (ex is BadRequestException or ConflictException or NotFoundException)
+            catch (Exception ex) when (ex is BadRequestException or ConflictException or NotFoundException
+                                          or Dzjlb.Core.Exceptions.InvalidNameException
+                                          or Dzjlb.Core.Exceptions.InvalidRuleException)
             {
                 failed.Add(new ImportItemResult(index, key, "failed", ex.Message));
             }
@@ -83,7 +85,7 @@ public sealed class ImportService(
     private static string KeyOf(string kind, JsonElement item) => kind switch
     {
         "projects" => Str(item, "name") ?? string.Empty,
-        "checks" => $"{Str(item, "project")}/{Str(item, "name")}",
+        "checks" => $"{Str(item, "project")}/{Str(item, "code") ?? Str(item, "name")}",
         "templates" or "rules" => Str(item, "code") ?? string.Empty,
         "instruments" => $"{Str(item, "model")}/{Str(item, "serialNo")}",
         _ => string.Empty,
@@ -125,11 +127,14 @@ public sealed class ImportService(
     private async Task<string> ImportCheckAsync(JsonElement item, CancellationToken ct)
     {
         var project = (Str(item, "project") ?? string.Empty).Trim();
-        var name = (Str(item, "name") ?? string.Empty).Trim();
+
+        // 检项的"名称"同时是目录代号，只允许 ASCII（如 SEC / NGLYCAN）。
+        // 中文显示名放在记录标题里，放这里会直接建目录失败。
+        var name = (Str(item, "code") ?? Str(item, "name") ?? string.Empty).Trim();
 
         if (project.Length == 0 || name.Length == 0)
         {
-            throw new BadRequestException("检项必须同时给出 project 与 name。");
+            throw new BadRequestException("检项必须给出 project 与 code（编码仅 ASCII）。");
         }
 
         var projectExists = await _db.Projects.AnyAsync(p => p.Name == project, ct);
