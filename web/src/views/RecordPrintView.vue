@@ -60,7 +60,9 @@ function displayScalar(field, value) {
   if (field.type === 'checkbox') return value ? '☑ 是' : '☐ 否'
 
   if (field.type === 'select' && field.multiple) {
-    return Array.isArray(value) ? value.join('、') : String(value)
+    if (!Array.isArray(value)) return String(value)
+    // 检测器要写成 2489-2998 这种仪器惯用写法；其它多选仍用顿号
+    return value.join(field.optionsFrom === 'instruments.detectors' ? '-' : '、')
   }
 
   if (field.type === 'number') {

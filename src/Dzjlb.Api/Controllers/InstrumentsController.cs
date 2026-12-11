@@ -7,10 +7,7 @@ using Dzjlb.Core.Models;
 namespace Dzjlb.Api.Controllers;
 
 /// <summary>
-/// 仪器台账：型号 + 编号，全公司共用一张表，供所有模板引用。
-///
-/// 目前只做"维护 + 查询"：模板里的仪器字段将按 <c>optionsFrom</c> 从
-/// <c>GET /api/instruments/options</c> 取选项，避免每个模板各写一份清单。
+/// 仪器台账：型号 + 编号 + 常用名 + 检测器，全公司共用，供所有模板引用。
 /// </summary>
 [ApiController]
 [Route("api/instruments")]
@@ -34,31 +31,41 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
         if (!string.IsNullOrWhiteSpace(keyword))
         {
             var kw = keyword.Trim();
-            query = query.Where(i => i.Model.Contains(kw) || i.SerialNo.Contains(kw));
+            query = query.Where(i => i.Model.Contains(kw) || i.SerialNo.Contains(kw) || i.Alias.Contains(kw));
         }
 
-        return await query
-            .OrderBy(i => i.Model)
-            .ThenBy(i => i.SerialNo)
-            .Select(i => new InstrumentDto(i.Id, i.Model, i.SerialNo, i.IsActive, i.Remark))
+        var rows = await query.OrderBy(i => i.Model).ThenBy(i => i.SerialNo).ToListAsync(ct);
+        var detectors = await _db.InstrumentDetectors.AsNoTracking()
+            .Where(d => d.IsActive)
             .ToListAsync(ct);
+
+        return rows
+            .Select(i => ToDto(i, detectors.Where(d => d.InstrumentId == i.Id).Select(d => d.Name).ToList()))
+            .ToList();
     }
 
-    /// <summary>供模板下拉取选项：只给在用仪器的"型号 / 编号"两列，不带管理信息。</summary>
+    /// <summary>供模板下拉取选项：型号 / 编号 / 常用名 / 检测器。</summary>
     [HttpGet("options")]
     public async Task<InstrumentOptionsDto> Options(CancellationToken ct = default)
     {
-        var rows = await _db.Instruments
-            .AsNoTracking()
+        var rows = await _db.Instruments.AsNoTracking()
             .Where(i => i.IsActive)
             .OrderBy(i => i.Model)
             .ThenBy(i => i.SerialNo)
-            .Select(i => new { i.Model, i.SerialNo })
+            .ToListAsync(ct);
+
+        var detectorNames = await _db.InstrumentDetectors.AsNoTracking()
+            .Where(d => d.IsActive)
+            .Select(d => d.Name)
+            .Distinct()
+            .OrderBy(n => n)
             .ToListAsync(ct);
 
         return new InstrumentOptionsDto(
             rows.Select(r => r.Model).Distinct().ToList(),
-            rows.Select(r => r.SerialNo).Distinct().ToList());
+            rows.Select(r => r.SerialNo).Distinct().ToList(),
+            rows.Where(r => r.Alias.Length > 0).Select(r => r.Alias).Distinct().ToList(),
+            detectorNames);
     }
 
     [HttpPost]
@@ -79,6 +86,7 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
         {
             Model = model,
             SerialNo = serial,
+            Alias = request.Alias?.Trim() ?? string.Empty,
             IsActive = request.IsActive ?? true,
             Remark = request.Remark?.Trim() ?? string.Empty,
             CreatedAt = now,
@@ -88,7 +96,9 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
         _db.Instruments.Add(instrument);
         await _db.SaveChangesAsync(ct);
 
-        return new InstrumentDto(instrument.Id, instrument.Model, instrument.SerialNo, instrument.IsActive, instrument.Remark);
+        var names = await SyncDetectorsAsync(instrument.Id, request.Detectors, ct);
+
+        return ToDto(instrument, names);
     }
 
     [HttpPut("{id:int}")]
@@ -110,14 +120,74 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
 
         instrument.Model = model;
         instrument.SerialNo = serial;
+        instrument.Alias = request.Alias?.Trim() ?? instrument.Alias;
         instrument.IsActive = request.IsActive ?? instrument.IsActive;
         instrument.Remark = request.Remark?.Trim() ?? instrument.Remark;
         instrument.UpdatedAt = DateTime.Now;
 
         await _db.SaveChangesAsync(ct);
 
-        return new InstrumentDto(instrument.Id, instrument.Model, instrument.SerialNo, instrument.IsActive, instrument.Remark);
+        var names = await SyncDetectorsAsync(instrument.Id, request.Detectors, ct);
+
+        return ToDto(instrument, names);
     }
+
+    /// <summary>
+    /// 检测器清单按"提交即最终状态"处理：新增补上，不在清单内的置为停用。
+    /// 不做物理删除——历史记录里写过的检测器名一旦消失，那些记录的语义就断了。
+    /// </summary>
+    private async Task<List<string>> SyncDetectorsAsync(
+        int instrumentId,
+        IReadOnlyList<string>? names,
+        CancellationToken ct)
+    {
+        var existing = await _db.InstrumentDetectors
+            .Where(d => d.InstrumentId == instrumentId)
+            .ToListAsync(ct);
+
+        if (names is null)
+        {
+            return existing.Where(d => d.IsActive).Select(d => d.Name).ToList();
+        }
+
+        var wanted = names
+            .Where(n => !string.IsNullOrWhiteSpace(n))
+            .Select(n => n.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        foreach (var name in wanted)
+        {
+            var row = existing.FirstOrDefault(d => string.Equals(d.Name, name, StringComparison.OrdinalIgnoreCase));
+
+            if (row is null)
+            {
+                _db.InstrumentDetectors.Add(new InstrumentDetector
+                {
+                    InstrumentId = instrumentId,
+                    Name = name,
+                    IsActive = true,
+                });
+            }
+            else
+            {
+                row.IsActive = true;
+            }
+        }
+
+        foreach (var row in existing.Where(d => !wanted.Contains(d.Name, StringComparer.OrdinalIgnoreCase)))
+        {
+            row.IsActive = false;
+        }
+
+        await _db.SaveChangesAsync(ct);
+
+        return wanted;
+    }
+
+    private static InstrumentDto ToDto(Instrument instrument, IReadOnlyList<string> detectors) =>
+        new(instrument.Id, instrument.Model, instrument.SerialNo, instrument.Alias,
+            instrument.IsActive, instrument.Remark, detectors);
 
     private static string Require(string? value, string name)
     {
@@ -132,8 +202,16 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
     }
 }
 
-public sealed record InstrumentDto(int Id, string Model, string SerialNo, bool IsActive, string Remark);
+public sealed record InstrumentDto(
+    int Id, string Model, string SerialNo, string Alias, bool IsActive, string Remark,
+    IReadOnlyList<string> Detectors);
 
-public sealed record InstrumentOptionsDto(IReadOnlyList<string> Models, IReadOnlyList<string> SerialNos);
+public sealed record InstrumentOptionsDto(
+    IReadOnlyList<string> Models,
+    IReadOnlyList<string> SerialNos,
+    IReadOnlyList<string> Aliases,
+    IReadOnlyList<string> Detectors);
 
-public sealed record SaveInstrumentRequest(string? Model, string? SerialNo, bool? IsActive, string? Remark);
+public sealed record SaveInstrumentRequest(
+    string? Model, string? SerialNo, bool? IsActive, string? Remark,
+    string? Alias, IReadOnlyList<string>? Detectors);

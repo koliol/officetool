@@ -30,11 +30,11 @@ public class InstrumentsTests : IDisposable
     {
         var api = new InstrumentsController(_db);
 
-        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null));
-        await api.Create(new SaveInstrumentRequest("e2695", "SN-01", null, null));
+        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null, null, null));
+        await api.Create(new SaveInstrumentRequest("e2695", "SN-01", null, null, null, null));
 
         await Assert.ThrowsAsync<ConflictException>(() =>
-            api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null)));
+            api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null, null, null)));
     }
 
     [Fact]
@@ -42,11 +42,11 @@ public class InstrumentsTests : IDisposable
     {
         var api = new InstrumentsController(_db);
 
-        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null));
-        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-02", null, null));
+        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-01", null, null, null, null));
+        await api.Create(new SaveInstrumentRequest("APSS-2000", "SN-02", null, null, null, null));
 
         var id = (await _db.Instruments.SingleAsync(i => i.SerialNo == "SN-02")).Id;
-        await api.Update(id, new SaveInstrumentRequest("APSS-2000", "SN-02", false, null));
+        await api.Update(id, new SaveInstrumentRequest("APSS-2000", "SN-02", false, null, null, null));
 
         var options = await api.Options();
 

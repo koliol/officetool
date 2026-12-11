@@ -365,6 +365,9 @@ public class Instrument
     /// <summary>内部编号/资产号。同一型号可以有多台，靠它区分。</summary>
     public string SerialNo { get; set; } = string.Empty;
 
+    /// <summary>常用名（如「e2695-1 号机」）。下拉里人眼认它比认编号快。</summary>
+    public string Alias { get; set; } = string.Empty;
+
     /// <summary>停用后不再出现在新建记录的选择里，但历史记录引用的编号照旧可读。</summary>
     public bool IsActive { get; set; } = true;
 
@@ -375,4 +378,21 @@ public class Instrument
     public DateTime UpdatedAt { get; set; }
 
     public string? UpdatedBy { get; set; }
+}
+
+/// <summary>
+/// 仪器的检测器。一台仪器可配多种（如同时带 UV 与 RI）。
+/// 记录里可勾选一种或多种，打印时用 "-" 连接（2489-2998）。
+/// </summary>
+public class InstrumentDetector
+{
+    public int Id { get; set; }
+
+    public int InstrumentId { get; set; }
+
+    public string Name { get; set; } = string.Empty;
+
+    public bool IsActive { get; set; } = true;
+
+    public Instrument? Instrument { get; set; }
 }

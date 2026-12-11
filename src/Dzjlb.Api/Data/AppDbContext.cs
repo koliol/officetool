@@ -10,6 +10,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<Instrument> Instruments => Set<Instrument>();
 
+    public DbSet<InstrumentDetector> InstrumentDetectors => Set<InstrumentDetector>();
+
     public DbSet<CheckItem> Checks => Set<CheckItem>();
 
     public DbSet<Template> Templates => Set<Template>();
