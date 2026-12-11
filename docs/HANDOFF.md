@@ -58,3 +58,27 @@
 - 后端：`dotnet test Dzjlb.sln -c Release`（350 条）
 - 前端：推上去看 CI
 - 生产：`/api/health` + `docker logs dzjlb | grep -E 'Applying migration|已内置'`
+
+## 八、2026-12-11 追加进展
+
+**已上线并实测**
+- 统一导入 `/api/import/{kind}`（projects/checks/templates/rules/instruments），批量 + 部分成功 + 幂等；
+- 导入模板下载 `GET /api/import/{kind}/sample`（给可导入的示例，不是字段文档）；
+- 导入 UI：`ImportPanel` 组件，已挂到 模板库 / 规则页 / 仪器台账；
+- 仪器增强：`Alias` 常用名、`InstrumentDetector` 表（迁移 0012）、`/options` 增 aliases+detectors、
+  多选检测器打印用 `-` 连接；
+- DI 漏注册导致全 500 的坑已修，并开启 `ValidateOnBuild`（漏注册在启动时报错）。
+
+**已验证的事实**
+- 检项的名称同时是目录代号，**只能 ASCII**（SEC / NGLYCAN），中文名要放记录标题；
+- 服务器 `git pull` 偶发 TLS 失败，加 `-c http.version=HTTP/1.1` 可解；
+- `docker compose up -d --build` 有时不重建，需 `--force-recreate`。
+
+**未完成**
+- 回收站：已尝试实现（快照式 `EntityTrashItem` + 服务 + 端点 + 迁移 0013），
+  但本地测试出现 `no such column "PurgeAfter"`（11 条 AccessControlTests 失败），
+  原因未定位即整批回退。**排查方向**：`EntityTrashItem` 与既有文件回收站 `TrashItem`
+  的表名映射冲突（EF 对 `TrashItem` 按实体名复数得 `TrashItems`），
+  建议下一轮先给两者都显式 `ToTable`，再看迁移与 EnsureCreated 是否一致；
+- 项目 / 检项的导入按钮（后端已支持，UI 未挂）；
+- 规则 scope 仍全空（自动选规则实际未生效）。
