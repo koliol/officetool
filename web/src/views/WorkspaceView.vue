@@ -75,12 +75,12 @@ function ElMessageError(error) {
   })
 }
 
-async /** 导入项目/检项后刷新左侧目录树，否则用户以为没导进去。 */
+/** 导入项目/检项后刷新左侧目录树，否则用户以为没导进去。 */
 async function afterImport() {
   await store.loadProjects?.()
 }
 
-function openCreate() {
+async function openCreate() {
   if (scopeEmpty.value || scopeNoCheck.value) {
     ElMessage.warning('请先在左侧选择具体的检项（记录挂在检项下）')
     return
