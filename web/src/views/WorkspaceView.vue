@@ -242,7 +242,7 @@ watch(
 
               <!-- 嵌套：示例文件只是"导入"的辅助动作，不该占一级按钮 -->
               <el-dropdown-item>
-                <el-dropdown trigger="hover" placement="right-start" @command="onImportCommand">
+                <el-dropdown trigger="click" placement="right-start" @command="onImportCommand">
                   <span class="submenu-label">
                     导入示例<el-icon class="el-icon--right"><ArrowRight /></el-icon>
                   </span>
@@ -323,7 +323,7 @@ watch(
             <el-table-column type="selection" width="42" />
             <el-table-column prop="recordNo" label="记录号" width="238">
               <template #default="{ row }">
-                <el-link type="primary" class="ot-mono">{{ row.recordNo }}</el-link>
+                <el-link type="primary" class="ot-mono record-no">{{ row.recordNo }}</el-link>
               </template>
             </el-table-column>
 
@@ -455,6 +455,10 @@ watch(
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.record-no {
+  white-space: nowrap;
 }
 
 .list-toolbar {
