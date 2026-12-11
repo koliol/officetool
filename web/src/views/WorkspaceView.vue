@@ -108,7 +108,13 @@ function onSelectionChange(rows) {
   selectedRows.value = rows
 }
 
-const targets = selectedRows.value.slice()
+/**
+ * 批量删除：逐条移入回收站（30 天可恢复）。
+ * 已提交的记录后端会拒绝，这里逐条计数而不是整批失败——
+ * 一条被拒不该让其余 9 条白删。
+ */
+async function removeSelected() {
+  const targets = selectedRows.value.slice()
 
   if (targets.length === 0) return
 
