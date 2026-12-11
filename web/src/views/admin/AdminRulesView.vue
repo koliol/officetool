@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import ImportPanel from '../../components/eln/ImportPanel.vue'
-import { trashApi } from '../../api'
+import { entityTrashApi } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { elnApi, projectApi } from '../../api'
 import { useAppStore } from '../../store'
@@ -62,7 +62,7 @@ async function removeRule(row) {
   }
 
   try {
-    await trashApi.move('rule', row.id)
+    await entityTrashApi.move('rule', row.id)
     ElMessage.success('已移入回收站')
     await load()
   } catch (error) {

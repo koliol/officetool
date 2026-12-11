@@ -1,7 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import ImportPanel from '../components/eln/ImportPanel.vue'
-import { trashApi } from '../api'
+import { entityTrashApi } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { navigate } from '../router'
 import { elnApi } from '../api'
@@ -63,7 +63,7 @@ async function removeTemplate(row) {
   }
 
   try {
-    await trashApi.move('template', row.id)
+    await entityTrashApi.move('template', row.id)
     ElMessage.success('已移入回收站')
     await load()
   } catch (error) {

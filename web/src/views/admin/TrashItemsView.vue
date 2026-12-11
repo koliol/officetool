@@ -7,7 +7,7 @@
  */
 import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { trashApi } from '../../api'
+import { entityTrashApi } from '../../api'
 
 const rows = ref([])
 const loading = ref(false)
@@ -23,7 +23,7 @@ async function reload() {
   loading.value = true
 
   try {
-    rows.value = await trashApi.list(kind.value || undefined)
+    rows.value = await entityTrashApi.list(kind.value || undefined)
   } catch (error) {
     ElMessage.error(error?.message || '加载回收站失败')
   } finally {
@@ -33,7 +33,7 @@ async function reload() {
 
 async function restore(row) {
   try {
-    await trashApi.restore(row.id)
+    await entityTrashApi.restore(row.id)
     ElMessage.success('已恢复')
     await reload()
   } catch (error) {
@@ -54,7 +54,7 @@ async function purge(row) {
   }
 
   try {
-    await trashApi.purge(row.id)
+    await entityTrashApi.purge(row.id)
     ElMessage.success('已彻底删除')
     await reload()
   } catch (error) {
