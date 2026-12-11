@@ -237,7 +237,7 @@ watch(
               </template>
             </el-table-column>
 
-            <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip />
+            <el-table-column prop="title" label="标题" width="240" show-overflow-tooltip />
 
             <el-table-column prop="templateName" label="模板" width="170" show-overflow-tooltip>
               <template #default="{ row }">
@@ -246,7 +246,9 @@ watch(
               </template>
             </el-table-column>
 
-            <el-table-column prop="check" label="检项" width="78" />
+            <el-table-column prop="check" label="检项" width="88">
+              <template #default="{ row }">{{ row.check || '—' }}</template>
+            </el-table-column>
 
             <el-table-column prop="status" label="状态" width="88" align="center">
               <template #default="{ row }">
