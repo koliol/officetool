@@ -81,43 +81,68 @@ async function afterImport() {
   await store.loadProjects?.()
 }
 
+const panelProjects = ref(null)
+const panelChecks = ref(null)
+const tableRef = ref(null)
+const selectedRows = ref([])
+const bulkDeleting = ref(false)
+
+function onSelectionChange(rows) {
+  selectedRows.value = rows
+}
+
+/** 导入菜单分发：导入走面板的文件选择，示例走下载 */
+function onImportCommand(command) {
+  if (command === 'import-projects') return panelProjects.value?.open()
+  if (command === 'import-checks') return panelChecks.value?.open()
+  if (command === 'sample-projects') return downloadSample('projects')
+  if (command === 'sample-checks') return downloadSample('checks')
+}
+
 /**
- * 删除记录 = 移入回收站，30 天内可恢复。
- * 已提交的记录按钮置灰：先作废再删，避免"以为删了、其实还在统计里"。
+ * 批量删除：逐条移入回收站（30 天可恢复）。
+ * 已提交的记录后端会拒绝，这里逐条计数而不是整批失败——
+ * 一条被拒不该让其余 9 条白删。
  */
-async function removeRecord(row) {
+async function removeSelected() {
+  const targets = selectedRows.value.slice()
+
+  if (targets.length === 0) return
+
   try {
     await ElMessageBox.confirm(
-      `删除后 30 天内可从回收站恢复：${row.recordNo}。确定吗？`,
-      '删除记录',
+      `将 ${targets.length} 条记录移入回收站（30 天内可恢复）。已提交的记录会被跳过。`,
+      '删除所选记录',
       { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
     )
   } catch {
     return
   }
 
-  try {
-    await entityTrashApi.move('record', row.id)
-    ElMessage.success('已移入回收站')
-    await load()
-  } catch (error) {
-    ElMessage.error(error?.message || error.friendlyMessage || '删除失败')
-  }
-}
+  bulkDeleting.value = true
+  let ok = 0
+  let skipped = 0
 
-/** 统一下载导入模板：两个面板的自带链接收进这里，页头才不挤。 */
-async function downloadSample(kind) {
   try {
-    const { data } = await importSampleApi(kind)
-    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
-    const url = URL.createObjectURL(blob)
-    const a = document.createElement('a')
-    a.href = url
-    a.download = `${kind}-import-sample.json`
-    a.click()
-    URL.revokeObjectURL(url)
-  } catch (error) {
-    ElMessage.error(error?.message || '下载模板失败')
+    for (const row of targets) {
+      try {
+        await entityTrashApi.move('record', row.id)
+        ok++
+      } catch {
+        skipped++
+      }
+    }
+
+    if (skipped === 0) {
+      ElMessage.success(`已移入回收站：${ok} 条`)
+    } else {
+      ElMessage.warning(`已移入回收站 ${ok} 条，跳过 ${skipped} 条（已提交或无权删除）`)
+    }
+
+    tableRef.value?.clearSelection?.()
+    await load()
+  } finally {
+    bulkDeleting.value = false
   }
 }
 
@@ -206,18 +231,35 @@ watch(
       </div>
 
       <div class="page-head__actions">
-        <el-dropdown trigger="click" @command="downloadSample">
-          <el-button>导入模板<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+        <el-dropdown trigger="click" @command="onImportCommand">
+          <el-button>
+            导入<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+          </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item command="projects">项目导入模板</el-dropdown-item>
-              <el-dropdown-item command="checks">检项导入模板</el-dropdown-item>
+              <el-dropdown-item command="import-projects">导入项目</el-dropdown-item>
+              <el-dropdown-item command="import-checks">导入检项</el-dropdown-item>
+
+              <!-- 嵌套：示例文件只是"导入"的辅助动作，不该占一级按钮 -->
+              <el-dropdown-item>
+                <el-dropdown trigger="hover" placement="right-start" @command="onImportCommand">
+                  <span class="submenu-label">
+                    导入示例<el-icon class="el-icon--right"><ArrowRight /></el-icon>
+                  </span>
+                  <template #dropdown>
+                    <el-dropdown-menu>
+                      <el-dropdown-item command="sample-projects">项目示例</el-dropdown-item>
+                      <el-dropdown-item command="sample-checks">检项示例</el-dropdown-item>
+                    </el-dropdown-menu>
+                  </template>
+                </el-dropdown>
+              </el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
 
-        <ImportPanel kind="projects" label="导入项目" :show-sample="false" @done="afterImport" />
-        <ImportPanel kind="checks" label="导入检项" :show-sample="false" @done="afterImport" />
+        <ImportPanel ref="panelProjects" kind="projects" hide-trigger :show-sample="false" @done="afterImport" />
+        <ImportPanel ref="panelChecks" kind="checks" hide-trigger :show-sample="false" @done="afterImport" />
         <el-button type="primary" :disabled="scopeEmpty || scopeNoCheck" @click="openCreate">
           <el-icon><Plus /></el-icon>&nbsp;新建记录
         </el-button>
@@ -253,10 +295,32 @@ watch(
 
           <span class="ot-faint">共 {{ total }} 条</span>
           <span v-if="scopeNoCheck && !scopeEmpty" class="ot-faint">（当前为整个项目，含全部检项）</span>
+
+          <el-button
+            v-if="selectedRows.length"
+            class="bulk-delete"
+            type="danger"
+            plain
+            size="small"
+            :loading="bulkDeleting"
+            @click="removeSelected"
+          >
+            删除所选（{{ selectedRows.length }}）
+          </el-button>
         </div>
 
         <div v-loading="loading" class="list-body">
-          <el-table :data="rows" border size="small" height="100%" @row-click="openRecord">
+          <el-table
+            ref="tableRef"
+            :data="rows"
+            border
+            size="small"
+            height="100%"
+            row-key="id"
+            @row-click="openRecord"
+            @selection-change="onSelectionChange"
+          >
+            <el-table-column type="selection" width="42" />
             <el-table-column prop="recordNo" label="记录号" width="238">
               <template #default="{ row }">
                 <el-link type="primary" class="ot-mono">{{ row.recordNo }}</el-link>
@@ -294,19 +358,6 @@ watch(
 
             <el-table-column prop="fileCount" label="附件" width="60" align="center" />
 
-            <el-table-column label="操作" width="76" align="center" fixed="right">
-              <template #default="{ row }">
-                <el-button
-                  link
-                  type="danger"
-                  size="small"
-                  :disabled="row.status === 'Submitted'"
-                  @click.stop="removeRecord(row)"
-                >
-                  删除
-                </el-button>
-              </template>
-            </el-table-column>
 
             <template #empty>
               <div class="empty-state">

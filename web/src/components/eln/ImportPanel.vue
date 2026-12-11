@@ -16,6 +16,8 @@ const props = defineProps({
   // 页头同时放两个面板时，两条「下载导入模板」会把按钮挤成一排，
   // 这时用外部统一的下载入口，这里只留按钮。
   showSample: { type: Boolean, default: true },
+  // 由外部菜单触发时，不渲染自己的按钮（页头只留一个「导入」下拉）
+  hideTrigger: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['done'])
@@ -63,6 +65,8 @@ async function onFile(event) {
   }
 }
 
+defineExpose({ open: pick, openSample: downloadSample })
+
 async function downloadSample() {
   try {
     const { data } = await api.get(`/import/${props.kind}/sample`)
@@ -81,8 +85,8 @@ async function downloadSample() {
 
 <template>
   <span class="import-panel">
-    <el-button :loading="busy" @click="pick">{{ label }}</el-button>
-    <el-button v-if="showSample" link type="primary" @click="downloadSample">下载导入模板</el-button>
+    <el-button v-if="!hideTrigger" :loading="busy" @click="pick">{{ label }}</el-button>
+    <el-button v-if="showSample && !hideTrigger" link type="primary" @click="downloadSample">下载导入模板</el-button>
     <input ref="fileInput" type="file" accept=".json" hidden @change="onFile" />
 
     <el-dialog v-model="showResult" title="导入结果" width="560px">
