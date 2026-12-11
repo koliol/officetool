@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
+import ImportPanel from '../components/eln/ImportPanel.vue'
 import { ElMessage } from '../ui/message'
 import { navigate } from '../router'
 import { elnApi } from '../api'
@@ -74,7 +75,12 @@ function ElMessageError(error) {
   })
 }
 
-async function openCreate() {
+async /** 导入项目/检项后刷新左侧目录树，否则用户以为没导进去。 */
+async function afterImport() {
+  await store.loadProjects?.()
+}
+
+function openCreate() {
   if (scopeEmpty.value || scopeNoCheck.value) {
     ElMessage.warning('请先在左侧选择具体的检项（记录挂在检项下）')
     return
@@ -170,6 +176,8 @@ watch(
       </div>
 
       <div class="page-head__actions">
+        <ImportPanel kind="projects" label="导入项目" @done="afterImport" />
+        <ImportPanel kind="checks" label="导入检项" @done="afterImport" />
         <el-button type="primary" :disabled="scopeEmpty || scopeNoCheck" @click="openCreate">
           <el-icon><Plus /></el-icon>&nbsp;新建记录
         </el-button>
