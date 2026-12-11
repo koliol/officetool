@@ -190,7 +190,7 @@ onMounted(load)
           v-for="field in fields"
           :key="field.key"
           :label="field.unit ? `${field.name}（${field.unit}）` : field.name"
-          min-width="150"
+          width="240"
         >
           <template #default="{ row }">
             <el-input

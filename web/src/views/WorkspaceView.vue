@@ -257,7 +257,7 @@ watch(
 
         <div v-loading="loading" class="list-body">
           <el-table :data="rows" border size="small" height="100%" @row-click="openRecord">
-            <el-table-column prop="recordNo" label="记录号" width="212">
+            <el-table-column prop="recordNo" label="记录号" width="238">
               <template #default="{ row }">
                 <el-link type="primary" class="ot-mono">{{ row.recordNo }}</el-link>
               </template>
