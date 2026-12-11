@@ -20,6 +20,7 @@ import AdminAclView from './views/admin/AclView.vue'
 import AdminRulesView from './views/admin/AdminRulesView.vue'
 import AdminInstrumentsView from './views/admin/InstrumentsView.vue'
 import AdminTrashItemsView from './views/admin/TrashItemsView.vue'
+import ProjectInfoView from './views/database/ProjectInfoView.vue'
 import ChangePasswordDialog from './components/ChangePasswordDialog.vue'
 import NoticeStack from './components/NoticeStack.vue'
 
@@ -40,10 +41,31 @@ const primaryNav = computed(() =>
   [
     { path: '/', label: '实验记录' },
     { path: '/templates', label: '记录模板' },
-    { path: '/admin/instruments', label: '仪器信息', visible: !auth.authEnabled || auth.canAdmin },
+    {
+      // 数据库：项目常用信息与仪器台账。二者都是"全公司共用的基础数据"，
+      // 放在同一入口下，避免一级导航被基础数据挤满。
+      path: '/database/project-info',
+      label: '数据库',
+      children: [
+        { path: '/database/project-info', label: '项目信息', visible: !auth.authEnabled || auth.canAdmin },
+        { path: '/database/instruments', label: '仪器信息', visible: !auth.authEnabled || auth.canAdmin },
+      ].filter((child) => child.visible !== false),
+    },
     { path: '/trash', label: '回收站', visible: auth.canAnyManage },
   ].filter((item) => item.visible !== false),
 )
+
+/** 一级项是否处于激活态：路径相等，或当前页是它的子项 */
+function isNavActive(item) {
+  if (view.value === item.path) return true
+  return (item.children ?? []).some((child) => child.path === view.value)
+}
+
+/** 当前激活的一级项的子菜单（没有则为空） */
+const activeChildren = computed(() => {
+  const parent = primaryNav.value.find((item) => isNavActive(item))
+  return parent?.children ?? []
+})
 
 const adminNav = computed(() =>
   [
@@ -215,7 +237,8 @@ watch(
 
   <!-- 打印页不渲染顶栏与导航：纸面版式不受应用外壳影响 -->
   <RecordPrintView v-else-if="view === '/print-record'" />
-  <AdminInstrumentsView v-else-if="view === '/admin/instruments'" />
+  <AdminInstrumentsView v-else-if="view === '/database/instruments' || view === '/admin/instruments'" />
+  <ProjectInfoView v-else-if="view === '/database/project-info'" />
   <AdminTrashItemsView v-else-if="view === '/admin/trash-items'" />
 
   <div v-else class="app-shell">
@@ -229,16 +252,28 @@ watch(
         用原生 <a> + hash 链接做导航：零额外依赖，右键「在新标签打开」也能用，
         刷新后位置不丢。比给 el-menu 挂 router 更稳，也不用引入路由库。
       -->
-      <nav class="app-nav">
+      <nav class="app-nav" :class="{ 'has-sub': activeChildren.length > 0 }">
         <a
           v-for="item in primaryNav"
           :key="item.path"
           class="nav-item"
-          :class="{ 'is-active': view === item.path }"
+          :class="{ 'is-active': isNavActive(item) }"
           :href="href(item.path)"
         >
           {{ item.label }}
         </a>
+
+        <span v-if="activeChildren.length" class="nav-sub">
+          <a
+            v-for="child in activeChildren"
+            :key="child.path"
+            class="nav-sub__item"
+            :class="{ 'is-active': view === child.path }"
+            :href="href(child.path)"
+          >
+            {{ child.label }}
+          </a>
+        </span>
       </nav>
 
       <div class="header-right">
@@ -362,6 +397,36 @@ watch(
   display: flex;
   align-items: center;
   gap: 2px;
+}
+
+.nav-sub {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 10px;
+  padding-left: 12px;
+  border-left: 1px solid var(--ot-border, #e5e7eb);
+}
+
+.nav-sub__item {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 13px;
+  color: var(--ot-text-muted, #6b7280);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.nav-sub__item:hover {
+  color: var(--ot-text, #111827);
+  background: var(--ot-fill-weak, #f3f4f6);
+}
+
+.nav-sub__item.is-active {
+  color: var(--ot-text, #111827);
+  background: var(--ot-fill, #e5e7eb);
+  font-weight: 600;
 }
 
 .nav-item {

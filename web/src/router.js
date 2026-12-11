@@ -27,6 +27,8 @@ export const routes = [
   { path: '/admin/groups', name: 'admin-groups', title: '用户组', admin: true },
   { path: '/admin/acl', name: 'admin-acl', title: '授权配置', admin: true },
   { path: '/admin/rules', name: 'admin-rules', title: '提取规则', admin: true },
+  { path: '/database/project-info', name: 'database-project-info', title: '项目信息', admin: true },
+  { path: '/database/instruments', name: 'database-instruments', title: '仪器信息', admin: true },
   { path: '/admin/instruments', name: 'admin-instruments', title: '仪器信息', admin: true },
   { path: '/admin/trash-items', name: 'admin-trash-items', title: '回收站', admin: true },
   { path: '/login', name: 'login', title: '登录', anonymous: true },

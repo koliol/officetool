@@ -14,6 +14,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<EntityTrashItem> EntityTrashItems => Set<EntityTrashItem>();
 
+    public DbSet<ProjectInfoField> ProjectInfoFields => Set<ProjectInfoField>();
+
+    public DbSet<ProjectInfoValue> ProjectInfoValues => Set<ProjectInfoValue>();
+
     public DbSet<CheckItem> Checks => Set<CheckItem>();
 
     public DbSet<Template> Templates => Set<Template>();
@@ -112,6 +116,27 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.RelativePath).HasMaxLength(500).IsRequired();
             entity.Property(x => x.Note).HasMaxLength(1000);
             entity.HasIndex(x => x.RelativePath).IsUnique();
+        });
+
+        modelBuilder.Entity<ProjectInfoField>(entity =>
+        {
+            entity.ToTable("ProjectInfoFields");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Key).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Name).HasMaxLength(64).IsRequired();
+            entity.Property(x => x.Unit).HasMaxLength(32);
+            entity.Property(x => x.DataType).HasMaxLength(16);
+            entity.HasIndex(x => x.Key).IsUnique();
+        });
+
+        modelBuilder.Entity<ProjectInfoValue>(entity =>
+        {
+            entity.ToTable("ProjectInfoValues");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Value).HasMaxLength(256);
+            entity.HasIndex(x => new { x.ProjectId, x.FieldId }).IsUnique();
+            entity.HasOne(x => x.Project).WithMany().HasForeignKey(x => x.ProjectId).OnDelete(DeleteBehavior.Cascade);
+            entity.HasOne(x => x.Field).WithMany().HasForeignKey(x => x.FieldId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<EntityTrashItem>(entity =>

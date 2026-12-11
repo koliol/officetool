@@ -225,6 +225,13 @@ export const trashApi = {
   purge: (id) => client.delete(`/trash/${id}`),
 }
 
+export const projectInfoApi = {
+  get: () => client.get('/project-info').then((r) => r.data),
+  createField: (body) => client.post('/project-info/fields', body).then((r) => r.data),
+  saveValues: (projectId, values) => client.put(`/project-info/${projectId}`, { values }),
+  import: (body) => client.post('/project-info/import', body).then((r) => r.data),
+}
+
 export const entityTrashApi = {
   list: (kind) => client.get('/trash-items', { params: kind ? { kind } : undefined }).then((r) => r.data),
   move: (kind, id) => client.post(`/trash-items/move/${kind}/${id}`).then((r) => r.data),
