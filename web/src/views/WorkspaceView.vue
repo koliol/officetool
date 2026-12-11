@@ -86,28 +86,29 @@ const panelChecks = ref(null)
 const tableRef = ref(null)
 const selectedRows = ref([])
 const bulkDeleting = ref(false)
-const sampleDialog = ref(false)
+
+/** 下载导入示例：模板由后端按类目生成，前端只负责落盘 */
+async function downloadSample(kind) {
+  try {
+    const { data } = await importSampleApi(kind)
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${kind}-import-sample.json`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('已下载示例文件')
+  } catch (error) {
+    ElMessage.error(error?.message || '下载示例失败')
+  }
+}
 
 function onSelectionChange(rows) {
   selectedRows.value = rows
 }
 
-/** 导入菜单分发：导入走面板的文件选择，示例走下载 */
-function onImportCommand(command) {
-  if (command === 'import-projects') return panelProjects.value?.open()
-  if (command === 'import-checks') return panelChecks.value?.open()
-  if (command === 'sample') {
-    sampleDialog.value = true
-  }
-}
-
-/**
- * 批量删除：逐条移入回收站（30 天可恢复）。
- * 已提交的记录后端会拒绝，这里逐条计数而不是整批失败——
- * 一条被拒不该让其余 9 条白删。
- */
-async function removeSelected() {
-  const targets = selectedRows.value.slice()
+const targets = selectedRows.value.slice()
 
   if (targets.length === 0) return
 
@@ -233,20 +234,34 @@ watch(
       </div>
 
       <div class="page-head__actions">
-        <el-dropdown trigger="click" @command="onImportCommand">
-          <el-button>
-            导入<el-icon class="el-icon--right"><ArrowDown /></el-icon>
-          </el-button>
-          <template #dropdown>
-            <el-dropdown-menu>
-              <el-dropdown-item command="import-projects">导入项目</el-dropdown-item>
-              <el-dropdown-item command="import-checks">导入检项</el-dropdown-item>
-
-              <!-- 示例只占一行：点开后在弹窗里选项目/检项，比悬停子菜单更难误触 -->
-              <el-dropdown-item command="sample" divided>导入示例</el-dropdown-item>
-            </el-dropdown-menu>
+        <!-- 导入菜单用 popover + 普通按钮：下拉命令在部分环境里点不动，
+             按钮直接绑方法，行为可预测；分组标题也让"示例"归属一目了然 -->
+        <el-popover trigger="click" placement="bottom-end" :width="200" popper-class="import-menu-popper">
+          <template #reference>
+            <el-button>
+              导入<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+            </el-button>
           </template>
-        </el-dropdown>
+
+          <div class="import-menu">
+            <button type="button" class="import-menu__item" @click="panelProjects?.open()">
+              导入项目
+            </button>
+            <button type="button" class="import-menu__item" @click="panelChecks?.open()">
+              导入检项
+            </button>
+
+            <div class="import-menu__divider" />
+            <p class="import-menu__group">导入示例</p>
+
+            <button type="button" class="import-menu__item" @click="downloadSample('projects')">
+              项目示例
+            </button>
+            <button type="button" class="import-menu__item" @click="downloadSample('checks')">
+              检项示例
+            </button>
+          </div>
+        </el-popover>
 
         <ImportPanel ref="panelProjects" kind="projects" hide-trigger :show-sample="false" @done="afterImport" />
         <ImportPanel ref="panelChecks" kind="checks" hide-trigger :show-sample="false" @done="afterImport" />
@@ -412,13 +427,6 @@ watch(
       </template>
     </el-dialog>
 
-    <el-dialog v-model="sampleDialog" title="下载导入示例" width="420px" append-to-body>
-      <p class="dialog-hint">示例是可直接导入的 JSON，照着它替换成自己的内容即可。</p>
-      <div class="sample-actions">
-        <el-button @click="downloadSample('projects')">项目示例</el-button>
-        <el-button @click="downloadSample('checks')">检项示例</el-button>
-      </div>
-    </el-dialog>
   </div>
 </template>
 
@@ -459,10 +467,37 @@ watch(
   white-space: nowrap;
 }
 
-.sample-actions {
+.import-menu {
   display: flex;
-  gap: 8px;
-  margin-top: 6px;
+  flex-direction: column;
+}
+
+.import-menu__item {
+  border: 0;
+  background: transparent;
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--ot-text, #111827);
+  cursor: pointer;
+}
+
+.import-menu__item:hover {
+  background: var(--ot-fill-weak, #f3f4f6);
+}
+
+.import-menu__divider {
+  height: 1px;
+  background: var(--ot-border, #e5e7eb);
+  margin: 6px 0;
+}
+
+.import-menu__group {
+  margin: 2px 0 4px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--ot-text-faint, #94a3b8);
 }
 
 .list-toolbar {
