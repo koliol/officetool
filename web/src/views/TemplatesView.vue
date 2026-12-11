@@ -112,25 +112,6 @@ async function copyTemplate(row) {
   }
 }
 
-async function removeTemplate(row) {
-  try {
-    await ElMessageBox.confirm(
-      `确认删除模板「${row.name}」？被记录使用过的模板无法删除（请改为停用）。`,
-      '删除模板',
-      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
-    )
-  } catch {
-    return
-  }
-
-  try {
-    await elnApi.templates.remove(row.id)
-    ElMessage.success('已删除')
-    await load()
-  } catch (error) {
-    ElMessage.error(error.friendlyMessage || '删除失败')
-  }
-}
 
 onMounted(load)
 </script>
