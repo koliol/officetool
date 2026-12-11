@@ -309,6 +309,16 @@ builder.Services.AddScoped<RequestContext>(); // 依赖 SecurityOptions（可信
 builder.Services.AddScoped<CredentialProtector>();
 builder.Services.AddScoped<OperationLogService>();
 builder.Services.AddScoped<ProjectCatalogService>();
+builder.Services.AddScoped<ImportService>();
+
+// 启动即校验 DI 图：漏注册的服务会在**启动时**报错，而不是等到第一个请求 500。
+// ImportController 就踩过这个坑 —— 服务没注册，四个端点全部 500，日志里只有
+// 一行 internal_error，看不出是哪个服务缺失。
+builder.Host.UseDefaultServiceProvider(options =>
+{
+    options.ValidateOnBuild = true;
+    options.ValidateScopes = true;
+});
 builder.Services.AddScoped<ContentCatalogService>();
 builder.Services.AddScoped<AttachmentService>();
 builder.Services.AddScoped<RuleCatalogService>();
