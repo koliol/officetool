@@ -89,7 +89,7 @@ async function downloadSample() {
     <el-button v-if="showSample && !hideTrigger" link type="primary" @click="downloadSample">下载导入模板</el-button>
     <input ref="fileInput" type="file" accept=".json" hidden @change="onFile" />
 
-    <el-dialog v-model="showResult" title="导入结果" width="560px">
+    <el-dialog v-model="showResult" title="导入结果" width="560px" append-to-body>
       <div v-if="result" class="result">
         <p class="summary">
           共 {{ result.total }} 条：新增 <b>{{ result.created }}</b>，

@@ -412,7 +412,7 @@ watch(
       </template>
     </el-dialog>
 
-    <el-dialog v-model="sampleDialog" title="下载导入示例" width="420px">
+    <el-dialog v-model="sampleDialog" title="下载导入示例" width="420px" append-to-body>
       <p class="dialog-hint">示例是可直接导入的 JSON，照着它替换成自己的内容即可。</p>
       <div class="sample-actions">
         <el-button @click="downloadSample('projects')">项目示例</el-button>
