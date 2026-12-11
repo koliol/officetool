@@ -51,7 +51,12 @@ onMounted(async () => {
 
   try {
     const data = await loadInstrumentOptions()
-    remoteOptions.value = source === 'instruments.model' ? (data.models ?? []) : (data.serialNos ?? [])
+    remoteOptions.value =
+      source === 'instruments.model'
+        ? (data.models ?? [])
+        : source === 'instruments.detectors'
+          ? (data.detectors ?? [])
+          : (data.serialNos ?? [])
   } catch {
     // 取不到就留空：下拉空着比胡乱给几个选项安全，用户会来问而不是选错
     remoteOptions.value = []

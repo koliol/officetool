@@ -18,7 +18,7 @@ const keyword = ref('')
 
 const dialogVisible = ref(false)
 const editing = ref(null)
-const form = reactive({ model: '', serialNo: '', remark: '', isActive: true })
+const form = reactive({ model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '' })
 
 async function reload() {
   loading.value = true
@@ -37,7 +37,7 @@ async function reload() {
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { model: '', serialNo: '', remark: '', isActive: true })
+  Object.assign(form, { model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '' })
   dialogVisible.value = true
 }
 
@@ -46,8 +46,10 @@ function openEdit(row) {
   Object.assign(form, {
     model: row.model,
     serialNo: row.serialNo,
+    alias: row.alias ?? '',
     remark: row.remark,
     isActive: row.isActive,
+    detectors: (row.detectors ?? []).join('、'),
   })
   dialogVisible.value = true
 }
@@ -61,8 +63,13 @@ async function submit() {
   const body = {
     model: form.model.trim(),
     serialNo: form.serialNo.trim(),
+    alias: form.alias.trim(),
     remark: form.remark.trim(),
     isActive: form.isActive,
+    detectors: form.detectors
+      .split(/[、,;，；]/)
+      .map((d) => d.trim())
+      .filter(Boolean),
   }
 
   try {
@@ -86,8 +93,10 @@ async function toggle(row) {
     await instrumentApi.update(row.id, {
       model: row.model,
       serialNo: row.serialNo,
+      alias: row.alias ?? '',
       remark: row.remark,
       isActive: !row.isActive,
+      detectors: row.detectors ?? [],
     })
     await reload()
   } catch (error) {
@@ -119,6 +128,10 @@ onMounted(reload)
     <el-table :data="rows" v-loading="loading" border size="small">
       <el-table-column prop="model" label="型号" min-width="200" />
       <el-table-column prop="serialNo" label="编号" min-width="160" />
+      <el-table-column prop="alias" label="常用名" min-width="150" />
+      <el-table-column label="检测器" min-width="160">
+        <template #default="{ row }">{{ (row.detectors ?? []).join('-') }}</template>
+      </el-table-column>
       <el-table-column prop="remark" label="备注" min-width="200" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
@@ -144,6 +157,12 @@ onMounted(reload)
         </el-form-item>
         <el-form-item label="编号">
           <el-input v-model="form.serialNo" placeholder="内部编号/资产号" />
+        </el-form-item>
+        <el-form-item label="常用名">
+          <el-input v-model="form.alias" placeholder="如 e2695-1 号机" />
+        </el-form-item>
+        <el-form-item label="检测器">
+          <el-input v-model="form.detectors" placeholder="多种用顿号分隔，如 2489、2998" />
         </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" />

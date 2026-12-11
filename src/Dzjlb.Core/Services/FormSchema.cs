@@ -259,9 +259,9 @@ public static partial class FormSchema
         // 后者是必须的：写死的话每添一台仪器就要改一遍所有模板，改漏的会静默沿用旧清单。
         var optionsFrom = ReadString(element, "optionsFrom").Trim();
 
-        if (optionsFrom.Length > 0 && optionsFrom is not ("instruments.model" or "instruments.no"))
+        if (optionsFrom.Length > 0 && optionsFrom is not ("instruments.model" or "instruments.no" or "instruments.detectors"))
         {
-            errors.Add($"{path}.optionsFrom 不支持：{optionsFrom}（可选 instruments.model / instruments.no）");
+            errors.Add($"{path}.optionsFrom 不支持：{optionsFrom}（可选 instruments.model / instruments.no / instruments.detectors）");
             failed = true;
         }
 
