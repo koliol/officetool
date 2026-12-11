@@ -237,9 +237,6 @@ watch(
 
   <!-- 打印页不渲染顶栏与导航：纸面版式不受应用外壳影响 -->
   <RecordPrintView v-else-if="view === '/print-record'" />
-  <AdminInstrumentsView v-else-if="view === '/database/instruments' || view === '/admin/instruments'" />
-  <ProjectInfoView v-else-if="view === '/database/project-info'" />
-  <AdminTrashItemsView v-else-if="view === '/admin/trash-items'" />
 
   <div v-else class="app-shell">
     <header class="app-header">
@@ -352,6 +349,14 @@ watch(
         <LegacyFilesView v-else-if="view === '/legacy-files'" />
 
         <TrashView v-else-if="view === '/trash'" />
+
+        <ProjectInfoView v-else-if="view === '/database/project-info'" />
+
+        <AdminInstrumentsView
+          v-else-if="view === '/database/instruments' || view === '/admin/instruments'"
+        />
+
+        <AdminTrashItemsView v-else-if="view === '/admin/trash-items'" />
 
         <TokensView v-else-if="view === '/me/tokens'" />
 
