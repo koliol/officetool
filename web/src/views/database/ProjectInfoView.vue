@@ -273,6 +273,7 @@ onMounted(load)
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .page-head {
@@ -291,6 +292,9 @@ onMounted(load)
 
 .info-panel {
   padding: 12px;
+  /* 列多起来会超出视口：让表格在自己的框里横向滚动，
+     不要把整页拖出一条横向滚动条（整页横滚会让页头也一起移走） */
+  overflow-x: auto;
 }
 
 .dialog-hint {
