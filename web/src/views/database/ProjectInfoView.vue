@@ -182,7 +182,8 @@ onMounted(load)
       <el-table :data="rows" border size="small" style="width: 100%">
         <el-table-column prop="project" label="项目" width="180" fixed>
           <template #default="{ row }">
-            <span class="ot-mono">{{ row.project }}</span>
+            <span class="project-code">{{ row.project }}</span>
+            <span v-if="row.projectDisplay" class="project-cn">{{ row.projectDisplay }}</span>
           </template>
         </el-table-column>
 
@@ -298,6 +299,18 @@ onMounted(load)
   /* 列多起来会超出视口：让表格在自己的框里横向滚动，
      不要把整页拖出一条横向滚动条（整页横滚会让页头也一起移走） */
   overflow-x: auto;
+}
+
+.project-code {
+  font-family: var(--ot-font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  color: var(--ot-text-muted, #6b7280);
+}
+
+.project-cn {
+  margin-left: 8px;
+  font-size: 13px;
+  color: var(--ot-text, #111827);
 }
 
 .dialog-hint {

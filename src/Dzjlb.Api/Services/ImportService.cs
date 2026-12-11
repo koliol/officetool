@@ -113,14 +113,23 @@ public sealed class ImportService(
             throw new BadRequestException("项目名不能为空。");
         }
 
-        var exists = await _db.Projects.AnyAsync(p => p.Name == name, ct);
+        var display = (Str(item, "displayName") ?? Str(item, "display_name") ?? Str(item, "中文名") ?? string.Empty).Trim();
 
-        if (exists)
+        var existing = await _db.Projects.FirstOrDefaultAsync(p => p.Name == name, ct);
+
+        if (existing is not null)
         {
-            return "updated";   // 项目只有名字，已存在即视为已同步
+            // 已存在：只补中文名，不覆盖已有值（用户可能在界面上改过）
+            if (display.Length > 0 && string.IsNullOrWhiteSpace(existing.DisplayName))
+            {
+                existing.DisplayName = display;
+                await _db.SaveChangesAsync(ct);
+            }
+
+            return "updated";
         }
 
-        await _catalog.CreateAsync(new CreateProjectRequest(name), ct);
+        await _catalog.CreateAsync(new CreateProjectRequest(name, display), ct);
         return "created";
     }
 
@@ -145,14 +154,24 @@ public sealed class ImportService(
             throw new BadRequestException($"项目「{project}」不存在，请先导入项目。");
         }
 
-        var exists = await _db.Checks.AnyAsync(c => c.Name == name && c.Project!.Name == project, ct);
+        var display = (Str(item, "displayName") ?? Str(item, "display_name") ?? Str(item, "中文名") ?? string.Empty).Trim();
 
-        if (exists)
+        var existing = await _db.Checks
+            .Include(c => c.Project)
+            .FirstOrDefaultAsync(c => c.Name == name && c.Project!.Name == project, ct);
+
+        if (existing is not null)
         {
+            if (display.Length > 0 && string.IsNullOrWhiteSpace(existing.DisplayName))
+            {
+                existing.DisplayName = display;
+                await _db.SaveChangesAsync(ct);
+            }
+
             return "updated";
         }
 
-        await _catalog.CreateCheckAsync(project, new CreateCheckRequest(name), ct);
+        await _catalog.CreateCheckAsync(project, new CreateCheckRequest(name, display), ct);
         return "created";
     }
 

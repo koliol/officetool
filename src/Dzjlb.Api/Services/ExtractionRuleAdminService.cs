@@ -49,8 +49,10 @@ public sealed class ExtractionRuleAdminService(
                 s.Id,
                 s.ProjectId,
                 Project = p.Name,
+                ProjectDisplay = p.DisplayName,
                 s.CheckId,
                 Check = c == null ? null : c.Name,
+                CheckDisplay = c == null ? null : c.DisplayName,
             }).ToListAsync(ct);
 
         var scopeLookup = scopes.GroupBy(s => s.RuleId).ToDictionary(g => g.Key, g => g.ToList());
@@ -58,7 +60,7 @@ public sealed class ExtractionRuleAdminService(
         return [.. rules.Select(rule => ToDto(
             rule,
             scopeLookup.TryGetValue(rule.Id, out var list)
-                ? [.. list.Select(s => new RuleScopeDto(s.Id, s.ProjectId, s.Project, s.CheckId, s.Check))]
+                ? [.. list.Select(s => new RuleScopeDto(s.Id, s.ProjectId, s.Project, s.ProjectDisplay, s.CheckId, s.Check, s.CheckDisplay))]
                 : []))];
     }
 
@@ -269,11 +271,13 @@ public sealed class ExtractionRuleAdminService(
                 s.Id,
                 s.ProjectId,
                 Project = p.Name,
+                ProjectDisplay = p.DisplayName,
                 s.CheckId,
                 Check = c == null ? null : c.Name,
+                CheckDisplay = c == null ? null : c.DisplayName,
             }).ToListAsync(ct);
 
-        return [.. rows.Select(s => new RuleScopeDto(s.Id, s.ProjectId, s.Project, s.CheckId, s.Check))];
+        return [.. rows.Select(s => new RuleScopeDto(s.Id, s.ProjectId, s.Project, s.ProjectDisplay, s.CheckId, s.Check, s.CheckDisplay))];
     }
 
     private static string RequireName(string? name)

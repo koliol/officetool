@@ -76,7 +76,9 @@ public sealed class FormRecordService(
             {
                 Record = r,
                 Project = p.Name,
+                ProjectDisplay = p.DisplayName,
                 Check = c.Name,
+                CheckDisplay = c.DisplayName,
             };
 
         // 可见性下推 SQL：超管/关闭鉴权时 NeedsCheckFilter=false，完全不加条件
@@ -127,7 +129,9 @@ public sealed class FormRecordService(
             {
                 x.Record,
                 x.Project,
+                x.ProjectDisplay,
                 x.Check,
+                x.CheckDisplay,
                 FileCount = _db.RecordFiles.Count(f => f.RecordId == x.Record.Id),
             })
             .ToListAsync(ct);
@@ -141,8 +145,10 @@ public sealed class FormRecordService(
             x.Record.TemplateVersion,
             x.Record.ProjectId,
             x.Project,
+            x.ProjectDisplay,
             x.Record.CheckId,
             x.Check,
+            x.CheckDisplay,
             x.Record.Status.ToString(),
             x.Record.CreatedBy,
             x.Record.CreatedAt,
@@ -177,8 +183,10 @@ public sealed class FormRecordService(
             record.TemplateVersion,
             record.ProjectId,
             project.Name,
+            project.DisplayName,
             record.CheckId,
             check.Name,
+            check.DisplayName,
             record.Status.ToString(),
             ParseJson(record.TemplateSchemaJson),
             ParseJson(record.DataJson),

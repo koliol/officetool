@@ -319,7 +319,7 @@ function onCheckCommand(command, project, check) {
           </button>
 
           <el-icon class="node-icon"><FolderFilled /></el-icon>
-          <span class="node-name" :title="project.name">{{ project.name }}</span>
+          <span class="node-name" :title="project.name">{{ project.displayName || project.name }}</span>
           <span class="node-count">{{ project.checks?.length || 0 }}</span>
 
           <el-dropdown
@@ -353,7 +353,7 @@ function onCheckCommand(command, project, check) {
           >
             <span class="branch" aria-hidden="true"></span>
             <span class="check-dot" aria-hidden="true"></span>
-            <span class="node-name" :title="check.name">{{ check.name }}</span>
+            <span class="node-name" :title="check.name">{{ check.displayName || check.name }}</span>
 
             <el-dropdown
               trigger="click"

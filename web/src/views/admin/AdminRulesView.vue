@@ -166,8 +166,13 @@ function scopeText(row) {
     return '未设置（用户不可见）'
   }
 
+  // 中文名优先：编码是给目录和接口用的，人在界面上只需要认得出是什么项目/检项
   return row.scopes
-    .map((s) => `${s.project}${s.check ? `/${s.check}` : '（整个项目）'}`)
+    .map((s) => {
+      const project = s.projectDisplay || s.project
+      const check = s.check ? s.checkDisplay || s.check : ''
+      return `${project}${check ? ` / ${check}` : '（整个项目）'}`
+    })
     .join('、')
 }
 

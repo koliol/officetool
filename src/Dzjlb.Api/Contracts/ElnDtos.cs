@@ -85,8 +85,10 @@ public sealed record FormRecordListItemDto(
     int TemplateVersion,
     int ProjectId,
     string Project,
+    string ProjectDisplay,
     int CheckId,
     string Check,
+    string CheckDisplay,
     string Status,
     string? CreatedBy,
     DateTime CreatedAt,
@@ -107,8 +109,10 @@ public sealed record FormRecordDto(
     int TemplateVersion,
     int ProjectId,
     string Project,
+    string ProjectDisplay,
     int CheckId,
     string Check,
+    string CheckDisplay,
     string Status,
     JsonElement Schema,
     JsonElement Data,
@@ -195,7 +199,9 @@ public sealed record AdminExtractionRuleDto(
     DateTime UpdatedAt,
     string? UpdatedBy);
 
-public sealed record RuleScopeDto(int Id, int ProjectId, string Project, int? CheckId, string? Check);
+public sealed record RuleScopeDto(
+    int Id, int ProjectId, string Project, string ProjectDisplay,
+    int? CheckId, string? Check, string? CheckDisplay);
 
 public sealed record SaveRuleDefinitionRequest(
     string Name,

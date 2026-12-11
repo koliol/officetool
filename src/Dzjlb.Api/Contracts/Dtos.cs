@@ -2,9 +2,9 @@ namespace Dzjlb.Api.Contracts;
 
 // ── 请求 ────────────────────────────────────────────────────────────────
 
-public sealed record CreateProjectRequest(string Name);
+public sealed record CreateProjectRequest(string Name, string? DisplayName = null);
 
-public sealed record CreateCheckRequest(string Name);
+public sealed record CreateCheckRequest(string Name, string? DisplayName = null);
 
 /// <summary>
 /// 复制模板。
@@ -44,9 +44,9 @@ public sealed record ExtractRequest(
 
 // ── 响应 ────────────────────────────────────────────────────────────────
 
-public sealed record ProjectDto(int Id, string Name, DateTime CreatedAt, int CheckCount);
+public sealed record ProjectDto(int Id, string Name, string DisplayName, DateTime CreatedAt, int CheckCount);
 
-public sealed record CheckDto(int Id, string Name, int ProjectId, DateTime CreatedAt);
+public sealed record CheckDto(int Id, string Name, string DisplayName, int ProjectId, DateTime CreatedAt);
 
 /// <summary>
 /// <paramref name="AccessPath"/> 是**客户端视角**的路径（群晖部署下形如 \\NAS\OfficeDocs\...），
@@ -194,5 +194,6 @@ public sealed record TrashItemDto(
 public sealed record ProjectTreeNodeDto(
     int Id,
     string Name,
+    string DisplayName,
     DateTime CreatedAt,
     IReadOnlyList<CheckDto> Checks);

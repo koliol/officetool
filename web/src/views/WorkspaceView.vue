@@ -44,6 +44,18 @@ const statusText = (status) =>
 const statusTagType = (status) =>
   ({ Draft: 'info', Submitted: 'success', Voided: 'danger' })[status] ?? 'info'
 
+/** 胶囊显示中文名：编码只在下面表格与记录号里出现 */
+const currentProjectLabel = computed(() => {
+  const project = store.projects.find((p) => p.name === store.currentProject)
+  return project?.displayName || store.currentProject
+})
+
+const currentCheckLabel = computed(() => {
+  const project = store.projects.find((p) => p.name === store.currentProject)
+  const check = project?.checks?.find((c) => c.name === store.currentCheck)
+  return check?.displayName || store.currentCheck
+})
+
 async function load() {
   loading.value = true
   try {
@@ -288,9 +300,9 @@ watch(
             <el-icon><FolderOpened /></el-icon>
             <template v-if="scopeEmpty">未选择目录</template>
             <template v-else>
-              <span>{{ store.currentProject }}</span>
+              <span>{{ currentProjectLabel }}</span>
               <span class="scope-sep">/</span>
-              <span v-if="store.currentCheck">{{ store.currentCheck }}</span>
+              <span v-if="store.currentCheck">{{ currentCheckLabel }}</span>
               <span v-else class="scope-tag">全部检项</span>
             </template>
           </div>
@@ -348,7 +360,7 @@ watch(
             </el-table-column>
 
             <el-table-column prop="check" label="检项" width="88">
-              <template #default="{ row }">{{ row.check || '—' }}</template>
+              <template #default="{ row }">{{ row.checkDisplay || row.check || '—' }}</template>
             </el-table-column>
 
             <el-table-column prop="status" label="状态" width="88" align="center">

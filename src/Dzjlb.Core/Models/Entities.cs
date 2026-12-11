@@ -213,6 +213,9 @@ public class Project
     /// <summary>项目编码，如 QLS2409。唯一。</summary>
     public string Name { get; set; } = string.Empty;
 
+    /// <summary>中文显示名。界面展示用；为空时回退显示 Name（编码参与目录与记录号，不能直接改）。</summary>
+    public string DisplayName { get; set; } = string.Empty;
+
     public DateTime CreatedAt { get; set; }
 
 
@@ -228,6 +231,9 @@ public class CheckItem
 
     /// <summary>检项编码，如 SEC。</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>中文显示名，如「不溶性微粒」。为空时回退显示 Name。</summary>
+    public string DisplayName { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; }
 

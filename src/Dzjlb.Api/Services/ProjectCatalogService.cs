@@ -101,7 +101,7 @@ public sealed class ProjectCatalogService(
             : projects;
 
         return [.. visibleProjects
-            .Select(p => new ProjectDto(p.Id, p.Name, p.CreatedAt, counts.TryGetValue(p.Id, out var n) ? n : 0))];
+            .Select(p => new ProjectDto(p.Id, p.Name, p.DisplayName, p.CreatedAt, counts.TryGetValue(p.Id, out var n) ? n : 0))];
     }
 
     /// <summary>
@@ -141,8 +141,9 @@ public sealed class ProjectCatalogService(
                 .Select(p => new ProjectTreeNodeDto(
                     p.Id,
                     p.Name,
+                    p.DisplayName,
                     p.CreatedAt,
-                    [.. byProject[p.Id].Select(c => new CheckDto(c.Id, c.Name, c.ProjectId, c.CreatedAt))])),
+                    [.. byProject[p.Id].Select(c => new CheckDto(c.Id, c.Name, c.DisplayName, c.ProjectId, c.CreatedAt))])),
         ];
     }
 
@@ -169,6 +170,7 @@ public sealed class ProjectCatalogService(
         var project = new Project
         {
             Name = name,
+            DisplayName = (request.DisplayName ?? string.Empty).Trim(),
             CreatedAt = DateTime.Now,
         };
 
@@ -176,7 +178,7 @@ public sealed class ProjectCatalogService(
         await _db.SaveChangesAsync(ct);
 
         await _logs.WriteAsync("新建项目", name, success: true, ct: ct);
-        return new ProjectDto(project.Id, project.Name, project.CreatedAt, 0);
+        return new ProjectDto(project.Id, project.Name, project.DisplayName, project.CreatedAt, 0);
     }
 
     public async Task DeleteAsync(string name, CancellationToken ct = default)
@@ -233,7 +235,7 @@ public sealed class ProjectCatalogService(
 
         var checks = await _db.Checks.AsNoTracking()
             .Where(c => c.ProjectId == project.Id)
-            .Select(c => new CheckDto(c.Id, c.Name, c.ProjectId, c.CreatedAt))
+            .Select(c => new CheckDto(c.Id, c.Name, c.DisplayName, c.ProjectId, c.CreatedAt))
             .ToListAsync(ct);
 
         // 项目本身可能对用户可见（它含有其他可见检项），但单个检项仍可能不在授权范围内
@@ -266,6 +268,7 @@ public sealed class ProjectCatalogService(
         {
             ProjectId = project.Id,
             Name = name,
+            DisplayName = (request.DisplayName ?? string.Empty).Trim(),
             CreatedAt = DateTime.Now,
         };
 
@@ -277,7 +280,7 @@ public sealed class ProjectCatalogService(
         await _access.InvalidateAllAsync(ct);
 
         await _logs.WriteAsync("新建检项", $"{projectName}/{name}", success: true, ct: ct);
-        return new CheckDto(check.Id, check.Name, check.ProjectId, check.CreatedAt);
+        return new CheckDto(check.Id, check.Name, check.DisplayName, check.ProjectId, check.CreatedAt);
     }
 
     public async Task DeleteCheckAsync(string projectName, string checkName, CancellationToken ct = default)

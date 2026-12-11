@@ -33,6 +33,7 @@ public sealed class ProjectInfoService(AppDbContext db, RequestContext context)
         var rows = projects.Select(p => new ProjectInfoRowDto(
             p.Id,
             p.Name,
+            p.DisplayName,
             values.Where(v => v.ProjectId == p.Id)
                 .ToDictionary(
                     v => fields.FirstOrDefault(f => f.Id == v.FieldId)?.Key ?? string.Empty,
@@ -278,7 +279,7 @@ public sealed record ProjectInfoFieldDto(
     int Id, string Key, string Name, string Unit, string DataType, int SortOrder);
 
 public sealed record ProjectInfoRowDto(
-    int ProjectId, string Project, IReadOnlyDictionary<string, string> Values);
+    int ProjectId, string Project, string ProjectDisplay, IReadOnlyDictionary<string, string> Values);
 
 public sealed record ProjectInfoMatrix(
     IReadOnlyList<ProjectInfoFieldDto> Fields, IReadOnlyList<ProjectInfoRowDto> Rows);
