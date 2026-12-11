@@ -13,6 +13,9 @@ import { api } from '../../api'
 const props = defineProps({
   kind: { type: String, required: true },
   label: { type: String, default: '导入' },
+  // 页头同时放两个面板时，两条「下载导入模板」会把按钮挤成一排，
+  // 这时用外部统一的下载入口，这里只留按钮。
+  showSample: { type: Boolean, default: true },
 })
 
 const emit = defineEmits(['done'])
@@ -79,7 +82,7 @@ async function downloadSample() {
 <template>
   <span class="import-panel">
     <el-button :loading="busy" @click="pick">{{ label }}</el-button>
-    <el-button link type="primary" @click="downloadSample">下载导入模板</el-button>
+    <el-button v-if="showSample" link type="primary" @click="downloadSample">下载导入模板</el-button>
     <input ref="fileInput" type="file" accept=".json" hidden @change="onFile" />
 
     <el-dialog v-model="showResult" title="导入结果" width="560px">

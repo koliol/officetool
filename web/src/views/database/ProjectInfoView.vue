@@ -179,7 +179,7 @@ onMounted(load)
     </div>
 
     <div v-loading="loading" class="ot-panel info-panel">
-      <el-table :data="rows" border size="small" height="100%">
+      <el-table :data="rows" border size="small" style="width: 100%">
         <el-table-column prop="project" label="项目" width="180" fixed>
           <template #default="{ row }">
             <span class="ot-mono">{{ row.project }}</span>
@@ -290,8 +290,6 @@ onMounted(load)
 }
 
 .info-panel {
-  flex: 1;
-  min-height: 0;
   padding: 12px;
 }
 

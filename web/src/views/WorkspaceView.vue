@@ -4,7 +4,7 @@ import ImportPanel from '../components/eln/ImportPanel.vue'
 import { ElMessageBox } from 'element-plus'
 import { ElMessage } from '../ui/message'
 import { navigate } from '../router'
-import { elnApi, entityTrashApi } from '../api'
+import { elnApi, entityTrashApi, importSampleApi } from '../api'
 import { useAppStore } from '../store'
 import { pushNotice } from '../ui/notices'
 import { formatTime } from '../ui/format'
@@ -105,6 +105,22 @@ async function removeRecord(row) {
   }
 }
 
+/** 统一下载导入模板：两个面板的自带链接收进这里，页头才不挤。 */
+async function downloadSample(kind) {
+  try {
+    const { data } = await importSampleApi(kind)
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${kind}-import-sample.json`
+    a.click()
+    URL.revokeObjectURL(url)
+  } catch (error) {
+    ElMessage.error(error?.message || '下载模板失败')
+  }
+}
+
 async function openCreate() {
   if (scopeEmpty.value || scopeNoCheck.value) {
     ElMessage.warning('请先在左侧选择具体的检项（记录挂在检项下）')
@@ -190,8 +206,18 @@ watch(
       </div>
 
       <div class="page-head__actions">
-        <ImportPanel kind="projects" label="导入项目" @done="afterImport" />
-        <ImportPanel kind="checks" label="导入检项" @done="afterImport" />
+        <el-dropdown trigger="click" @command="downloadSample">
+          <el-button>导入模板<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button>
+          <template #dropdown>
+            <el-dropdown-menu>
+              <el-dropdown-item command="projects">项目导入模板</el-dropdown-item>
+              <el-dropdown-item command="checks">检项导入模板</el-dropdown-item>
+            </el-dropdown-menu>
+          </template>
+        </el-dropdown>
+
+        <ImportPanel kind="projects" label="导入项目" :show-sample="false" @done="afterImport" />
+        <ImportPanel kind="checks" label="导入检项" :show-sample="false" @done="afterImport" />
         <el-button type="primary" :disabled="scopeEmpty || scopeNoCheck" @click="openCreate">
           <el-icon><Plus /></el-icon>&nbsp;新建记录
         </el-button>

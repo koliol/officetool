@@ -363,3 +363,6 @@ export const adminApi = {
   /** 权限配置自检：无人管理的项目、超管数量、是否配过授权 */
   health: () => client.get('/admin/health').then((r) => r.data),
 }
+
+/** 导入模板下载（按类型） */
+export const importSampleApi = (kind) => client.get(`/import/${kind}/sample`)

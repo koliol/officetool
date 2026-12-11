@@ -263,17 +263,6 @@ watch(
           {{ item.label }}
         </a>
 
-        <span v-if="activeChildren.length" class="nav-sub">
-          <a
-            v-for="child in activeChildren"
-            :key="child.path"
-            class="nav-sub__item"
-            :class="{ 'is-active': view === child.path }"
-            :href="href(child.path)"
-          >
-            {{ child.label }}
-          </a>
-        </span>
       </nav>
 
       <div class="header-right">
@@ -337,6 +326,19 @@ watch(
       </div>
     </header>
 
+    <!-- 二级标签：与一级导航分开一行，避免挤压搜索框、也避免换行把内容顶下去 -->
+    <div v-if="activeChildren.length" class="subnav">
+      <a
+        v-for="child in activeChildren"
+        :key="child.path"
+        class="subnav__item"
+        :class="{ 'is-active': view === child.path }"
+        :href="href(child.path)"
+      >
+        {{ child.label }}
+      </a>
+    </div>
+
     <div class="app-body">
       <div class="app-view">
         <WorkspaceView v-if="view === '/'" />
@@ -399,31 +401,32 @@ watch(
   gap: 2px;
 }
 
-.nav-sub {
-  display: inline-flex;
+.subnav {
+  display: flex;
   align-items: center;
-  gap: 2px;
-  margin-left: 10px;
-  padding-left: 12px;
-  border-left: 1px solid var(--ot-border, #e5e7eb);
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--ot-surface, #fff);
+  border-bottom: 1px solid var(--ot-border, #e5e7eb);
 }
 
-.nav-sub__item {
-  padding: 5px 10px;
+.subnav__item {
+  padding: 5px 12px;
   border-radius: 999px;
   font-size: 13px;
+  line-height: 1.4;
   color: var(--ot-text-muted, #6b7280);
   text-decoration: none;
   white-space: nowrap;
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.nav-sub__item:hover {
+.subnav__item:hover {
   color: var(--ot-text, #111827);
   background: var(--ot-fill-weak, #f3f4f6);
 }
 
-.nav-sub__item.is-active {
+.subnav__item.is-active {
   color: var(--ot-text, #111827);
   background: var(--ot-fill, #e5e7eb);
   font-weight: 600;

@@ -183,7 +183,7 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" :width="canMaintain ? 250 : 90" fixed="right">
+        <el-table-column label="操作" :width="canMaintain ? 330 : 90" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openPreview(row)">预览</el-button>
 

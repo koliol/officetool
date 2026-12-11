@@ -218,7 +218,7 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <el-table-column label="操作" width="250" fixed="right">
+        <el-table-column label="操作" width="280" fixed="right">
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openScopes(row)">生效范围</el-button>
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑规则</el-button>
