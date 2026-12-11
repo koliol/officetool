@@ -169,7 +169,9 @@ onMounted(load)
             <div v-else-if="field.type === 'mixed'" class="print-field is-block">
               <p class="mixed-text">
                 <template v-for="(part, index) in mixedSegments(field)" :key="index">
-                  <span v-if="part.text !== undefined">{{ part.text }}</span>
+                  <!-- printContent=false：SOP 正文只在录入时显示，不落到纸面 -->
+                  <span v-if="part.text !== undefined && field.printContent !== false">{{ part.text }}</span>
+                  <span v-else-if="part.text !== undefined" />
                   <span
                     v-else
                     class="mixed-value"

@@ -101,6 +101,15 @@ public sealed class ImportService(
             ? value.GetBoolean()
             : null;
 
+    /// <summary>检项范围规范化：大写逗号串；未给该键时返回 null（保留/留空由调用方决定）。</summary>
+    private static string? NormalizeInstrumentScope(string? scope) =>
+        scope is null
+            ? null
+            : string.Join(',', scope
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(x => x.ToUpperInvariant())
+                .Distinct());
+
     private static JsonElement Obj(JsonElement item, string name) =>
         item.TryGetProperty(name, out var value) ? value : default;
 
@@ -251,6 +260,7 @@ public sealed class ImportService(
 
         var remark = Str(item, "remark")?.Trim() ?? string.Empty;
         var active = Bool(item, "isActive") ?? true;
+        var scope = NormalizeInstrumentScope(Str(item, "checkScope") ?? Str(item, "check_scope"));
 
         var existing = await _db.Instruments.FirstOrDefaultAsync(i => i.Model == model && i.SerialNo == serial, ct);
 
@@ -258,6 +268,7 @@ public sealed class ImportService(
         {
             existing.Remark = remark;
             existing.IsActive = active;
+            if (scope is not null) existing.CheckScope = scope;
             existing.UpdatedAt = DateTime.Now;
             await _db.SaveChangesAsync(ct);
             return "updated";
@@ -269,6 +280,7 @@ public sealed class ImportService(
             SerialNo = serial,
             Remark = remark,
             IsActive = active,
+            CheckScope = scope ?? string.Empty,
             CreatedAt = DateTime.Now,
             UpdatedAt = DateTime.Now,
         });

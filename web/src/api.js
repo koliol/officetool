@@ -165,7 +165,8 @@ export const instrumentApi = {
    * 模板取选项用：只返回在用的「型号 / 编号」两列。
    * 单独一个接口而不是复用 list，是为了让下拉不必拿到备注、时间这些管理字段。
    */
-  options: () => client.get('/instruments/options').then((r) => r.data),
+  options: (check) =>
+    client.get('/instruments/options', { params: check ? { check } : undefined }).then((r) => r.data),
 
   create: (body) => client.post('/instruments', body).then((r) => r.data),
   update: (id, body) => client.put(`/instruments/${id}`, body).then((r) => r.data),

@@ -18,6 +18,7 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
     [HttpGet]
     public async Task<IReadOnlyList<InstrumentDto>> List(
         [FromQuery] string? keyword,
+        [FromQuery] string? check = null,
         [FromQuery] bool includeDisabled = false,
         CancellationToken ct = default)
     {
@@ -35,6 +36,16 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
         }
 
         var rows = await query.OrderBy(i => i.Model).ThenBy(i => i.SerialNo).ToListAsync(ct);
+
+        // 按检项过滤：CheckScope 为空视为通用仪器，任何检项都能用
+        if (!string.IsNullOrWhiteSpace(check))
+        {
+            var code = check.Trim().ToUpperInvariant();
+            rows = rows
+                .Where(i => i.CheckScope.Length == 0 || i.CheckScope.Split(',').Contains(code))
+                .ToList();
+        }
+
         var detectors = await _db.InstrumentDetectors.AsNoTracking()
             .Where(d => d.IsActive)
             .ToListAsync(ct);
@@ -46,13 +57,21 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
 
     /// <summary>供模板下拉取选项：型号 / 编号 / 常用名 / 检测器。</summary>
     [HttpGet("options")]
-    public async Task<InstrumentOptionsDto> Options(CancellationToken ct = default)
+    public async Task<InstrumentOptionsDto> Options(
+        [FromQuery] string? check = null,
+        CancellationToken ct = default)
     {
-        var rows = await _db.Instruments.AsNoTracking()
+        var all = await _db.Instruments.AsNoTracking()
             .Where(i => i.IsActive)
             .OrderBy(i => i.Model)
             .ThenBy(i => i.SerialNo)
             .ToListAsync(ct);
+
+        // 空 CheckScope = 通用仪器，任何检项都能选
+        var code = (check ?? string.Empty).Trim().ToUpperInvariant();
+        var rows = string.IsNullOrEmpty(code)
+            ? all
+            : all.Where(i => i.CheckScope.Length == 0 || i.CheckScope.Split(',').Contains(code)).ToList();
 
         var detectorNames = await _db.InstrumentDetectors.AsNoTracking()
             .Where(d => d.IsActive)
@@ -89,6 +108,7 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
             Alias = request.Alias?.Trim() ?? string.Empty,
             IsActive = request.IsActive ?? true,
             Remark = request.Remark?.Trim() ?? string.Empty,
+            CheckScope = NormalizeScope(request.CheckScope),
             CreatedAt = now,
             UpdatedAt = now,
         };
@@ -123,6 +143,9 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
         instrument.Alias = request.Alias?.Trim() ?? instrument.Alias;
         instrument.IsActive = request.IsActive ?? instrument.IsActive;
         instrument.Remark = request.Remark?.Trim() ?? instrument.Remark;
+        instrument.CheckScope = request.CheckScope is null
+            ? instrument.CheckScope
+            : NormalizeScope(request.CheckScope);
         instrument.UpdatedAt = DateTime.Now;
 
         await _db.SaveChangesAsync(ct);
@@ -187,7 +210,14 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
 
     private static InstrumentDto ToDto(Instrument instrument, IReadOnlyList<string> detectors) =>
         new(instrument.Id, instrument.Model, instrument.SerialNo, instrument.Alias,
-            instrument.IsActive, instrument.Remark, detectors);
+            instrument.IsActive, instrument.Remark, detectors, instrument.CheckScope);
+
+    /// <summary>检项范围统一成大写逗号串，便于比对与导入。</summary>
+    private static string NormalizeScope(string? scope) =>
+        string.Join(',', (scope ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(x => x.ToUpperInvariant())
+            .Distinct());
 
     private static string Require(string? value, string name)
     {
@@ -204,7 +234,7 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
 
 public sealed record InstrumentDto(
     int Id, string Model, string SerialNo, string Alias, bool IsActive, string Remark,
-    IReadOnlyList<string> Detectors);
+    IReadOnlyList<string> Detectors, string CheckScope);
 
 public sealed record InstrumentOptionsDto(
     IReadOnlyList<string> Models,
@@ -214,4 +244,4 @@ public sealed record InstrumentOptionsDto(
 
 public sealed record SaveInstrumentRequest(
     string? Model, string? SerialNo, bool? IsActive, string? Remark,
-    string? Alias, IReadOnlyList<string>? Detectors);
+    string? Alias, IReadOnlyList<string>? Detectors, string? CheckScope);

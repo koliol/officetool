@@ -16,6 +16,8 @@ const props = defineProps({
   schema: { type: Object, required: true },
   modelValue: { type: Object, default: () => ({}) },
   disabled: { type: Boolean, default: false },
+  /** 当前记录的检项编码：仪器下拉据此过滤台账 */
+  check: { type: String, default: '' },
 })
 
 const emit = defineEmits(['update:modelValue'])
@@ -59,6 +61,7 @@ function setField(key, value) {
           :field="field"
           :data="modelValue"
           :disabled="disabled"
+          :check="check"
           @set="setField"
         />
       </div>

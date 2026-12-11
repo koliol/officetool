@@ -371,6 +371,12 @@ public class Instrument
     /// <summary>停用后不再出现在新建记录的选择里，但历史记录引用的编号照旧可读。</summary>
     public bool IsActive { get; set; } = true;
 
+    /// <summary>
+    /// 适用检项编码，逗号分隔（如 "NGLYCAN,PROA"）。
+    /// 为空 = 通用仪器，所有检项都能选。这样默认不填就能用，填了才收窄。
+    /// </summary>
+    public string CheckScope { get; set; } = string.Empty;
+
     public string Remark { get; set; } = string.Empty;
 
     public DateTime CreatedAt { get; set; }

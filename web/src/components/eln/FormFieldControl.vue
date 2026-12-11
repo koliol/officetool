@@ -10,7 +10,7 @@
  * 通过 `set(key, value)` 事件往上抛。容器不产生自己的嵌套对象 ——
  * 校验、提取、导出因此都不必认识"嵌套"这件事。
  */
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import FormTable from './FormTable.vue'
 import { instrumentApi } from '../../api'
 
@@ -18,17 +18,25 @@ import { instrumentApi } from '../../api'
  * 仪器台账选项缓存：一个表单里可能有多个"仪器编号"字段，
  * 不缓存的话每个字段各打一次请求。数据量小、变动极低，会话级缓存足够。
  */
-let instrumentOptionsPromise = null
+const instrumentOptionsCache = new Map()
 
-function loadInstrumentOptions() {
-  if (!instrumentOptionsPromise) {
-    instrumentOptionsPromise = instrumentApi.options().catch((error) => {
-      instrumentOptionsPromise = null
+/**
+ * 缓存键带检项：不同检项适用不同仪器（台账里的 CheckScope），
+ * 只按一次请求缓存会把上一份检项的仪器用到另一份上。
+ */
+function loadInstrumentOptions(check) {
+  const key = check || ''
+
+  if (!instrumentOptionsCache.has(key)) {
+    const promise = instrumentApi.options(check).catch((error) => {
+      instrumentOptionsCache.delete(key)
       throw error
     })
+
+    instrumentOptionsCache.set(key, promise)
   }
 
-  return instrumentOptionsPromise
+  return instrumentOptionsCache.get(key)
 }
 
 const props = defineProps({
@@ -37,6 +45,8 @@ const props = defineProps({
   disabled: { type: Boolean, default: false },
   /** 内嵌控件（混合块里）：不显示标签/帮助，宽度按控件类型自适应 */
   inline: { type: Boolean, default: false },
+  /** 当前记录的检项编码：仪器下拉按它过滤 */
+  check: { type: String, default: '' },
 })
 
 const emit = defineEmits(['set'])
@@ -44,13 +54,12 @@ const emit = defineEmits(['set'])
 /** optionsFrom 的字段，选项来自台账而不是模板里写死的清单。 */
 const remoteOptions = ref([])
 
-onMounted(async () => {
+async function refreshRemoteOptions() {
   const source = props.field?.optionsFrom
-
   if (!source) return
 
   try {
-    const data = await loadInstrumentOptions()
+    const data = await loadInstrumentOptions(props.check)
     remoteOptions.value =
       source === 'instruments.model'
         ? (data.models ?? [])
@@ -61,7 +70,12 @@ onMounted(async () => {
     // 取不到就留空：下拉空着比胡乱给几个选项安全，用户会来问而不是选错
     remoteOptions.value = []
   }
-})
+}
+
+onMounted(refreshRemoteOptions)
+
+// 记录的检项是异步加载的：挂载时可能还没有 check，加载完要按检项重新取一次
+watch(() => props.check, refreshRemoteOptions)
 
 const selectOptions = computed(() => {
   const local = Array.isArray(props.field?.options) ? props.field.options : []
@@ -259,6 +273,7 @@ function onDateChange(key, withTime, value) {
                 :field="part.field"
                 :data="data"
                 :disabled="disabled"
+                :check="check"
                 inline
                 @set="(key, value) => set(key, value)"
               />
@@ -275,6 +290,7 @@ function onDateChange(key, withTime, value) {
             :field="child"
             :data="data"
             :disabled="disabled"
+            :check="check"
             @set="(key, value) => set(key, value)"
           />
         </div>

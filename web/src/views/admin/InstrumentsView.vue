@@ -18,7 +18,18 @@ const keyword = ref('')
 
 const dialogVisible = ref(false)
 const editing = ref(null)
-const form = reactive({ model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '' })
+const form = reactive({
+  model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '', checkScope: '',
+})
+
+/** 检项范围：逗号/顿号分隔的检项编码；留空 = 通用仪器，所有检项都能选 */
+function normalizeScope(value) {
+  return (value ?? '')
+    .split(/[、,;，；]/)
+    .map((x) => x.trim().toUpperCase())
+    .filter(Boolean)
+    .join(',')
+}
 
 async function reload() {
   loading.value = true
@@ -37,7 +48,9 @@ async function reload() {
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '' })
+  Object.assign(form, {
+    model: '', serialNo: '', alias: '', remark: '', isActive: true, detectors: '', checkScope: '',
+  })
   dialogVisible.value = true
 }
 
@@ -50,6 +63,7 @@ function openEdit(row) {
     remark: row.remark,
     isActive: row.isActive,
     detectors: (row.detectors ?? []).join('、'),
+    checkScope: row.checkScope ?? '',
   })
   dialogVisible.value = true
 }
@@ -70,6 +84,7 @@ async function submit() {
       .split(/[、,;，；]/)
       .map((d) => d.trim())
       .filter(Boolean),
+    checkScope: normalizeScope(form.checkScope),
   }
 
   try {
@@ -97,6 +112,7 @@ async function toggle(row) {
       remark: row.remark,
       isActive: !row.isActive,
       detectors: row.detectors ?? [],
+      checkScope: row.checkScope ?? '',
     })
     await reload()
   } catch (error) {
@@ -132,6 +148,12 @@ onMounted(reload)
       <el-table-column label="检测器" min-width="160">
         <template #default="{ row }">{{ (row.detectors ?? []).join('-') }}</template>
       </el-table-column>
+      <el-table-column label="适用检项" min-width="180">
+        <template #default="{ row }">
+          <el-tag v-if="!row.checkScope" type="info" size="small">通用</el-tag>
+          <span v-else>{{ row.checkScope }}</span>
+        </template>
+      </el-table-column>
       <el-table-column prop="remark" label="备注" min-width="200" />
       <el-table-column label="状态" width="90">
         <template #default="{ row }">
@@ -164,6 +186,13 @@ onMounted(reload)
         <el-form-item label="检测器">
           <el-input v-model="form.detectors" placeholder="多种用顿号分隔，如 2489、2998" />
         </el-form-item>
+        <el-form-item label="适用检项">
+          <el-input
+            v-model="form.checkScope"
+            placeholder="如 NGLYCAN,PROA；留空=通用仪器"
+          />
+          <div class="form-hint">逗号/顿号分隔的检项编码；留空则所有检项都能选。常用：NGLYCAN 糖型、PROA 表达量、INSOLUBLE 不溶性微粒</div>
+        </el-form-item>
         <el-form-item label="备注">
           <el-input v-model="form.remark" type="textarea" :rows="2" />
         </el-form-item>
@@ -193,5 +222,12 @@ onMounted(reload)
 
 .spacer {
   flex: 1;
+}
+
+.form-hint {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--el-text-color-secondary, #909399);
+  padding-top: 4px;
 }
 </style>

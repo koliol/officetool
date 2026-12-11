@@ -433,7 +433,7 @@ watch(
           <div class="record-form">
             <div class="ot-panel">
               <div class="ot-panel__body form-body">
-                <FormRenderer v-model="data" :schema="schema" :disabled="readOnly" />
+                <FormRenderer v-model="data" :schema="schema" :disabled="readOnly" :check="record?.check || ''" />
               </div>
             </div>
           </div>
