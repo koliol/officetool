@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import ImportPanel from '../../components/eln/ImportPanel.vue'
+import { trashApi } from '../../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { elnApi, projectApi } from '../../api'
 import { useAppStore } from '../../store'
@@ -45,6 +46,27 @@ async function load() {
     ElMessage.error(error.friendlyMessage || '规则加载失败')
   } finally {
     loading.value = false
+  }
+}
+
+/** 删除规则 = 移入回收站（30 天可恢复）；内置规则只能停用。 */
+async function removeRule(row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除后 30 天内可从回收站恢复：${row.name}。确定吗？`,
+      '删除规则',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+
+  try {
+    await trashApi.move('rule', row.id)
+    ElMessage.success('已移入回收站')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.message || '删除失败')
   }
 }
 
@@ -200,6 +222,15 @@ onMounted(load)
           <template #default="{ row }">
             <el-button link type="primary" size="small" @click="openScopes(row)">生效范围</el-button>
             <el-button link type="primary" size="small" @click="openEdit(row)">编辑规则</el-button>
+            <el-button
+              v-if="!row.isBuiltIn"
+              link
+              type="danger"
+              size="small"
+              @click="removeRule(row)"
+            >
+              删除
+            </el-button>
             <el-button link size="small" @click="toggleEnabled(row)">
               {{ row.isEnabled ? '停用' : '启用' }}
             </el-button>

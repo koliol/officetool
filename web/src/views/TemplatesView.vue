@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import ImportPanel from '../components/eln/ImportPanel.vue'
+import { trashApi } from '../api'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { navigate } from '../router'
 import { elnApi } from '../api'
@@ -43,6 +44,30 @@ async function openPreview(row) {
     preview.visible = true
   } catch (error) {
     ElMessage.error(error.friendlyMessage || '模板加载失败')
+  }
+}
+
+/**
+ * 删除模板 = 移入回收站（30 天可恢复）。
+ * 内置模板没有删除按钮：它由代码播种，删了下次启动会回来，只能停用。
+ */
+async function removeTemplate(row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除后 30 天内可从回收站恢复：${row.name}。确定吗？`,
+      '删除模板',
+      { type: 'warning' },
+    )
+  } catch {
+    return
+  }
+
+  try {
+    await trashApi.move('template', row.id)
+    ElMessage.success('已移入回收站')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.message || '删除失败')
   }
 }
 
@@ -184,6 +209,15 @@ onMounted(load)
             <template v-if="canMaintain">
               <el-button link type="primary" size="small" @click="openEditor(row)">编辑</el-button>
               <el-button link size="small" @click="copyTemplate(row)">复制</el-button>
+            <el-button
+              v-if="!row.isBuiltIn"
+              link
+              type="danger"
+              size="small"
+              @click="removeTemplate(row)"
+            >
+              删除
+            </el-button>
               <el-button link size="small" @click="toggleEnabled(row)">
                 {{ row.isEnabled ? '停用' : '启用' }}
               </el-button>

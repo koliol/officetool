@@ -310,6 +310,7 @@ builder.Services.AddScoped<CredentialProtector>();
 builder.Services.AddScoped<OperationLogService>();
 builder.Services.AddScoped<ProjectCatalogService>();
 builder.Services.AddScoped<ImportService>();
+builder.Services.AddScoped<EntityTrashService>();
 
 // 启动即校验 DI 图：漏注册的服务会在**启动时**报错，而不是等到第一个请求 500。
 // ImportController 就踩过这个坑 —— 服务没注册，四个端点全部 500，日志里只有

@@ -19,6 +19,7 @@ import AdminGroupsView from './views/admin/GroupsView.vue'
 import AdminAclView from './views/admin/AclView.vue'
 import AdminRulesView from './views/admin/AdminRulesView.vue'
 import AdminInstrumentsView from './views/admin/InstrumentsView.vue'
+import AdminTrashItemsView from './views/admin/TrashItemsView.vue'
 import ChangePasswordDialog from './components/ChangePasswordDialog.vue'
 import NoticeStack from './components/NoticeStack.vue'
 
@@ -51,6 +52,7 @@ const adminNav = computed(() =>
     { path: '/admin/acl', label: '授权配置' },
     { path: '/admin/rules', label: '提取规则' },
     { path: '/admin/instruments', label: '仪器台账' },
+    { path: '/admin/trash-items', label: '回收站' },
   ].filter(() => auth.authEnabled && auth.canAdmin),
 )
 
@@ -216,6 +218,7 @@ watch(
   <!-- 打印页不渲染顶栏与导航：纸面版式不受应用外壳影响 -->
   <RecordPrintView v-else-if="view === '/print-record'" />
   <AdminInstrumentsView v-else-if="view === '/admin/instruments'" />
+  <AdminTrashItemsView v-else-if="view === '/admin/trash-items'" />
 
   <div v-else class="app-shell">
     <header class="app-header">

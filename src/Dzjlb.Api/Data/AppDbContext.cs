@@ -12,6 +12,8 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
 
     public DbSet<InstrumentDetector> InstrumentDetectors => Set<InstrumentDetector>();
 
+    public DbSet<EntityTrashItem> EntityTrashItems => Set<EntityTrashItem>();
+
     public DbSet<CheckItem> Checks => Set<CheckItem>();
 
     public DbSet<Template> Templates => Set<Template>();
@@ -110,6 +112,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.RelativePath).HasMaxLength(500).IsRequired();
             entity.Property(x => x.Note).HasMaxLength(1000);
             entity.HasIndex(x => x.RelativePath).IsUnique();
+        });
+
+        modelBuilder.Entity<EntityTrashItem>(entity =>
+        {
+            entity.ToTable("EntityTrashItems");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Kind).HasMaxLength(16).IsRequired();
+            entity.Property(x => x.Code).HasMaxLength(128);
+            entity.Property(x => x.Name).HasMaxLength(256);
+            entity.HasIndex(x => new { x.Kind, x.DeletedAt });
+            entity.HasIndex(x => x.PurgeAfter);
         });
 
         modelBuilder.Entity<TrashItem>(entity =>
