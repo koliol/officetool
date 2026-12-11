@@ -47,6 +47,16 @@ public sealed class AdminExtractionRulesController(ExtractionRuleAdminService ru
             request.Rule,
             request.IsEnabled ?? true);
 
+        // 幂等：同 code 已存在则更新为新版本，与模板导入一致。
+        // 不幂等的话，规则改一次就要手工删一次旧的，导入包也就没法反复重跑。
+        var existing = (await _rules.ListAsync(ct))
+            .FirstOrDefault(r => string.Equals(r.Code, request.Code, StringComparison.OrdinalIgnoreCase));
+
+        if (existing is not null)
+        {
+            return Ok(await _rules.UpdateAsync(existing.Id, definition, ct));
+        }
+
         var created = await _rules.CreateAsync(request.Code, definition, ct);
 
         return Ok(created);
