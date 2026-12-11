@@ -202,6 +202,9 @@ onMounted(load)
           </template>
         </el-table-column>
 
+        <!-- 占位列：所有数据列都是固定宽，右侧会留白，这列把剩余宽度吃掉 -->
+        <el-table-column min-width="40" />
+
         <template #empty>
           <div class="empty-state">
             <p>还没有项目。先在「实验记录」里导入或新建项目。</p>
