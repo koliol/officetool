@@ -181,6 +181,42 @@ public sealed class ProjectCatalogService(
         return new ProjectDto(project.Id, project.Name, project.DisplayName, project.CreatedAt, 0);
     }
 
+    /// <summary>
+    /// 设置项目/检项的中文显示名。编码不动——它参与目录与记录号，改了历史数据就对不上。
+    /// 传空字符串表示清除，界面回到显示编码。
+    /// </summary>
+    public async Task<ProjectDto> SetProjectDisplayNameAsync(string name, string? displayName, CancellationToken ct = default)
+    {
+        var project = await FindProjectAsync(name, ct)
+            ?? throw new NotFoundException($"项目不存在：{name}");
+
+        await RequireProjectAdminAsync(project, "设置项目中文名", ct);
+
+        project.DisplayName = (displayName ?? string.Empty).Trim();
+        await _db.SaveChangesAsync(ct);
+
+        var count = await _db.Checks.CountAsync(c => c.ProjectId == project.Id, ct);
+        return new ProjectDto(project.Id, project.Name, project.DisplayName, project.CreatedAt, count);
+    }
+
+    public async Task<CheckDto> SetCheckDisplayNameAsync(
+        string projectName, string checkName, string? displayName, CancellationToken ct = default)
+    {
+        var project = await FindProjectAsync(projectName, ct)
+            ?? throw new NotFoundException($"项目不存在：{projectName}");
+
+        await RequireProjectAdminAsync(project, "设置检项中文名", ct);
+
+        var check = await _db.Checks
+            .FirstOrDefaultAsync(c => c.ProjectId == project.Id && c.Name == checkName, ct)
+            ?? throw new NotFoundException($"检项不存在：{projectName}/{checkName}");
+
+        check.DisplayName = (displayName ?? string.Empty).Trim();
+        await _db.SaveChangesAsync(ct);
+
+        return new CheckDto(check.Id, check.Name, check.DisplayName, check.ProjectId, check.CreatedAt);
+    }
+
     public async Task DeleteAsync(string name, CancellationToken ct = default)
     {
         var project = await FindProjectAsync(name, ct)

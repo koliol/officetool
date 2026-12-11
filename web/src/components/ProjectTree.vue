@@ -225,8 +225,57 @@ async function removeCheck(project, check) {
 }
 
 /** 节点菜单命令：同一个入口里放"能对这个节点做的事"，避免操作与目标脱节 */
+/** 中文名编辑：编码不改，只改显示名，留空即回到显示编码 */
+const renameDialog = reactive({
+  visible: false,
+  busy: false,
+  value: '',
+  type: 'project',
+  project: null,
+  check: null,
+  title: '',
+  code: '',
+})
+
+function openRenameDialog({ type, project, check = null }) {
+  renameDialog.type = type
+  renameDialog.project = project
+  renameDialog.check = check
+  renameDialog.visible = true
+  renameDialog.busy = false
+  renameDialog.value = (type === 'project' ? project.displayName : check.displayName) || ''
+  renameDialog.title = type === 'project' ? `设置项目中文名` : `设置检项中文名`
+  renameDialog.code = type === 'project' ? project.name : `${project.name} / ${check.name}`
+}
+
+async function submitRename() {
+  renameDialog.busy = true
+
+  try {
+    if (renameDialog.type === 'project') {
+      await displayNameApi.setProject(renameDialog.project.name, renameDialog.value.trim())
+    } else {
+      await displayNameApi.setCheck(
+        renameDialog.project.name,
+        renameDialog.check.name,
+        renameDialog.value.trim(),
+      )
+    }
+
+    ElMessage.success('已更新')
+    renameDialog.visible = false
+    await store.loadProjects()
+  } catch (error) {
+    ElMessage.error(error?.message || error.friendlyMessage || '更新失败')
+  } finally {
+    renameDialog.busy = false
+  }
+}
+
 function onProjectCommand(command, project) {
-  if (command === 'new-check') {
+  if (command === 'rename') {
+    openRenameDialog({ type: 'project', project })
+  } else if (command === 'new-check') {
     openCheckDialog(project.name)
   } else if (command === 'remove') {
     removeProject(project)
@@ -234,7 +283,9 @@ function onProjectCommand(command, project) {
 }
 
 function onCheckCommand(command, project, check) {
-  if (command === 'remove') {
+  if (command === 'rename') {
+    openRenameDialog({ type: 'check', project, check })
+  } else if (command === 'remove') {
     removeCheck(project, check)
   }
 }
@@ -332,6 +383,9 @@ function onCheckCommand(command, project, check) {
             </button>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="rename" :disabled="!canManageProject(project.id)">
+                  设置中文名
+                </el-dropdown-item>
                 <el-dropdown-item command="new-check" :disabled="!canManageProject(project.id)">
                   新建检项
                 </el-dropdown-item>
@@ -366,6 +420,7 @@ function onCheckCommand(command, project, check) {
               <template #dropdown>
                 <el-dropdown-menu>
                   <el-dropdown-item command="remove" :disabled="!canDeleteCheck(check)">
+                <el-dropdown-item command="rename">设置中文名</el-dropdown-item>
                     删除检项
                   </el-dropdown-item>
                 </el-dropdown-menu>
@@ -431,10 +486,41 @@ function onCheckCommand(command, project, check) {
         <el-button type="primary" :loading="checkDialog.busy" @click="submitCheck">创建</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="renameDialog.visible" :title="renameDialog.title" width="420px" append-to-body>
+      <el-form label-width="80px">
+        <el-form-item label="编码">
+          <span class="ot-mono">{{ renameDialog.code }}</span>
+        </el-form-item>
+        <el-form-item label="中文名">
+          <el-input
+            v-model="renameDialog.value"
+            placeholder="如 不溶性微粒；留空则显示编码"
+            @keyup.enter="submitRename"
+          />
+        </el-form-item>
+      </el-form>
+
+      <p class="rename-hint">
+        中文名只影响界面显示；编码仍用于目录、记录号与导入，不会变。
+      </p>
+
+      <template #footer>
+        <el-button @click="renameDialog.visible = false">取消</el-button>
+        <el-button type="primary" :loading="renameDialog.busy" @click="submitRename">保存</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <style scoped>
+.rename-hint {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ot-text-faint, #94a3b8);
+}
+
 .tree-panel {
   display: flex;
   flex-direction: column;

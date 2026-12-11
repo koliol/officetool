@@ -225,6 +225,16 @@ export const trashApi = {
   purge: (id) => client.delete(`/trash/${id}`),
 }
 
+export const displayNameApi = {
+  setProject: (project, displayName) =>
+    client.put(`/projects/${encodeURIComponent(project)}/display-name`, { displayName }).then((r) => r.data),
+  setCheck: (project, check, displayName) =>
+    client.put(
+      `/projects/${encodeURIComponent(project)}/checks/${encodeURIComponent(check)}/display-name`,
+      { displayName },
+    ).then((r) => r.data),
+}
+
 export const projectInfoApi = {
   get: () => client.get('/project-info').then((r) => r.data),
   createField: (body) => client.post('/project-info/fields', body).then((r) => r.data),

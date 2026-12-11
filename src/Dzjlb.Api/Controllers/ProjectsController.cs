@@ -44,6 +44,17 @@ public sealed class ProjectsController(ProjectCatalogService catalog) : Controll
         return CreatedAtAction(nameof(ListChecks), new { project }, created);
     }
 
+    /// <summary>设置中文显示名（编码不变）。</summary>
+    [HttpPut("{project}/display-name")]
+    public Task<ProjectDto> SetProjectDisplayName(
+        string project, [FromBody] DisplayNameRequest request, CancellationToken ct) =>
+        _catalog.SetProjectDisplayNameAsync(project, request.DisplayName, ct);
+
+    [HttpPut("{project}/checks/{check}/display-name")]
+    public Task<CheckDto> SetCheckDisplayName(
+        string project, string check, [FromBody] DisplayNameRequest request, CancellationToken ct) =>
+        _catalog.SetCheckDisplayNameAsync(project, check, request.DisplayName, ct);
+
     [HttpDelete("{project}/checks/{check}")]
     public async Task<IActionResult> DeleteCheck(string project, string check, CancellationToken ct)
     {
@@ -51,3 +62,5 @@ public sealed class ProjectsController(ProjectCatalogService catalog) : Controll
         return NoContent();
     }
 }
+
+public sealed record DisplayNameRequest(string? DisplayName);
