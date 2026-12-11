@@ -86,6 +86,7 @@ const panelChecks = ref(null)
 const tableRef = ref(null)
 const selectedRows = ref([])
 const bulkDeleting = ref(false)
+const sampleDialog = ref(false)
 
 function onSelectionChange(rows) {
   selectedRows.value = rows
@@ -95,8 +96,9 @@ function onSelectionChange(rows) {
 function onImportCommand(command) {
   if (command === 'import-projects') return panelProjects.value?.open()
   if (command === 'import-checks') return panelChecks.value?.open()
-  if (command === 'sample-projects') return downloadSample('projects')
-  if (command === 'sample-checks') return downloadSample('checks')
+  if (command === 'sample') {
+    sampleDialog.value = true
+  }
 }
 
 /**
@@ -240,20 +242,8 @@ watch(
               <el-dropdown-item command="import-projects">导入项目</el-dropdown-item>
               <el-dropdown-item command="import-checks">导入检项</el-dropdown-item>
 
-              <!-- 嵌套：示例文件只是"导入"的辅助动作，不该占一级按钮 -->
-              <el-dropdown-item>
-                <el-dropdown trigger="click" placement="right-start" @command="onImportCommand">
-                  <span class="submenu-label">
-                    导入示例<el-icon class="el-icon--right"><ArrowRight /></el-icon>
-                  </span>
-                  <template #dropdown>
-                    <el-dropdown-menu>
-                      <el-dropdown-item command="sample-projects">项目示例</el-dropdown-item>
-                      <el-dropdown-item command="sample-checks">检项示例</el-dropdown-item>
-                    </el-dropdown-menu>
-                  </template>
-                </el-dropdown>
-              </el-dropdown-item>
+              <!-- 示例只占一行：点开后在弹窗里选项目/检项，比悬停子菜单更难误触 -->
+              <el-dropdown-item command="sample" divided>导入示例</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
@@ -421,6 +411,14 @@ watch(
         <el-button type="primary" :loading="createDialog.busy" @click="submitCreate">创建并填写</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="sampleDialog" title="下载导入示例" width="420px">
+      <p class="dialog-hint">示例是可直接导入的 JSON，照着它替换成自己的内容即可。</p>
+      <div class="sample-actions">
+        <el-button @click="downloadSample('projects')">项目示例</el-button>
+        <el-button @click="downloadSample('checks')">检项示例</el-button>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -459,6 +457,12 @@ watch(
 
 .record-no {
   white-space: nowrap;
+}
+
+.sample-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 6px;
 }
 
 .list-toolbar {
