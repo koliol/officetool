@@ -38,9 +38,9 @@ const passwordDialog = ref(false)
  */
 const primaryNav = computed(() =>
   [
-    { path: '/', label: '记录中心' },
-    { path: '/templates', label: '模板库' },
-    { path: '/legacy-files', label: '历史文件' },
+    { path: '/', label: '实验记录' },
+    { path: '/templates', label: '记录模板' },
+    { path: '/admin/instruments', label: '仪器信息', visible: !auth.authEnabled || auth.canAdmin },
     { path: '/trash', label: '回收站', visible: auth.canAnyManage },
   ].filter((item) => item.visible !== false),
 )
@@ -51,8 +51,6 @@ const adminNav = computed(() =>
     { path: '/admin/groups', label: '用户组' },
     { path: '/admin/acl', label: '授权配置' },
     { path: '/admin/rules', label: '提取规则' },
-    { path: '/admin/instruments', label: '仪器台账' },
-    { path: '/admin/trash-items', label: '回收站' },
   ].filter(() => auth.authEnabled && auth.canAdmin),
 )
 

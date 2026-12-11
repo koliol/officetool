@@ -661,7 +661,7 @@ watch(templateId, load)
       </div>
 
       <div class="page-head__actions">
-        <el-button @click="navigate('/templates')">返回模板库</el-button>
+        <el-button @click="navigate('/templates')">返回记录模板</el-button>
         <el-button type="primary" :loading="saving" @click="save">保存</el-button>
       </div>
     </div>

@@ -1,9 +1,10 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ImportPanel from '../components/eln/ImportPanel.vue'
+import { ElMessageBox } from 'element-plus'
 import { ElMessage } from '../ui/message'
 import { navigate } from '../router'
-import { elnApi } from '../api'
+import { elnApi, entityTrashApi } from '../api'
 import { useAppStore } from '../store'
 import { pushNotice } from '../ui/notices'
 import { formatTime } from '../ui/format'
@@ -78,6 +79,30 @@ function ElMessageError(error) {
 /** 导入项目/检项后刷新左侧目录树，否则用户以为没导进去。 */
 async function afterImport() {
   await store.loadProjects?.()
+}
+
+/**
+ * 删除记录 = 移入回收站，30 天内可恢复。
+ * 已提交的记录按钮置灰：先作废再删，避免"以为删了、其实还在统计里"。
+ */
+async function removeRecord(row) {
+  try {
+    await ElMessageBox.confirm(
+      `删除后 30 天内可从回收站恢复：${row.recordNo}。确定吗？`,
+      '删除记录',
+      { type: 'warning', confirmButtonText: '删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+
+  try {
+    await entityTrashApi.move('record', row.id)
+    ElMessage.success('已移入回收站')
+    await load()
+  } catch (error) {
+    ElMessage.error(error?.message || error.friendlyMessage || '删除失败')
+  }
 }
 
 async function openCreate() {
@@ -160,19 +185,8 @@ watch(
   <div class="workspace">
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">记录中心</h1>
+        <h1 class="page-head__title">实验记录</h1>
         <p class="page-head__sub">在线模板 · 填写记录 · 从 PDF 报告自动带入数据</p>
-      </div>
-
-      <div class="scope-bar" :class="{ 'is-empty': scopeEmpty }">
-        <el-icon><FolderOpened /></el-icon>
-        <template v-if="scopeEmpty">未选择目录</template>
-        <template v-else>
-          <span>{{ store.currentProject }}</span>
-          <span class="scope-sep">/</span>
-          <span v-if="store.currentCheck">{{ store.currentCheck }}</span>
-          <span v-else class="scope-tag">全部检项</span>
-        </template>
       </div>
 
       <div class="page-head__actions">
@@ -191,6 +205,17 @@ watch(
 
       <main class="workspace-main ot-panel">
         <div class="list-toolbar">
+          <div class="scope-bar" :class="{ 'is-empty': scopeEmpty }">
+            <el-icon><FolderOpened /></el-icon>
+            <template v-if="scopeEmpty">未选择目录</template>
+            <template v-else>
+              <span>{{ store.currentProject }}</span>
+              <span class="scope-sep">/</span>
+              <span v-if="store.currentCheck">{{ store.currentCheck }}</span>
+              <span v-else class="scope-tag">全部检项</span>
+            </template>
+          </div>
+
           <el-select v-model="filters.status" class="w-status">
             <el-option
               v-for="option in statusOptions"
@@ -206,13 +231,13 @@ watch(
 
         <div v-loading="loading" class="list-body">
           <el-table :data="rows" border size="small" height="100%" @row-click="openRecord">
-            <el-table-column prop="recordNo" label="记录号" width="235">
+            <el-table-column prop="recordNo" label="记录号" width="212">
               <template #default="{ row }">
                 <el-link type="primary" class="ot-mono">{{ row.recordNo }}</el-link>
               </template>
             </el-table-column>
 
-            <el-table-column prop="title" label="标题" min-width="180" show-overflow-tooltip />
+            <el-table-column prop="title" label="标题" min-width="150" show-overflow-tooltip />
 
             <el-table-column prop="templateName" label="模板" width="170" show-overflow-tooltip>
               <template #default="{ row }">
@@ -221,7 +246,6 @@ watch(
               </template>
             </el-table-column>
 
-            <el-table-column prop="project" label="项目" width="100" show-overflow-tooltip />
             <el-table-column prop="check" label="检项" width="78" />
 
             <el-table-column prop="status" label="状态" width="88" align="center">
@@ -241,6 +265,20 @@ watch(
             </el-table-column>
 
             <el-table-column prop="fileCount" label="附件" width="60" align="center" />
+
+            <el-table-column label="操作" width="76" align="center" fixed="right">
+              <template #default="{ row }">
+                <el-button
+                  link
+                  type="danger"
+                  size="small"
+                  :disabled="row.status === 'Submitted'"
+                  @click.stop="removeRecord(row)"
+                >
+                  删除
+                </el-button>
+              </template>
+            </el-table-column>
 
             <template #empty>
               <div class="empty-state">
@@ -289,7 +327,7 @@ watch(
           </el-select>
           <p class="form-hint">
             没有合适的模板？到
-            <el-link type="primary" @click="navigate('/templates')">模板库</el-link>
+            <el-link type="primary" @click="navigate('/templates')">记录模板</el-link>
             新建或复制一份。
           </p>
         </el-form-item>

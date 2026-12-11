@@ -70,7 +70,7 @@ onMounted(load)
       <div>
         <h1 class="page-head__title">历史文件</h1>
         <p class="page-head__sub">
-          ELN 上线前的模板与文档，只读保留；新记录请在「记录中心」创建
+          ELN 上线前的模板与文档，只读保留；新记录请在「实验记录」创建
         </p>
       </div>
     </div>

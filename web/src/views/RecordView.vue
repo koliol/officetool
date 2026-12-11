@@ -363,7 +363,7 @@ watch(
     <div v-loading="loading" class="record-loading">
       <el-result v-if="error" icon="error" title="记录加载失败" :sub-title="error">
         <template #extra>
-          <el-button type="primary" @click="navigate('/')">回到记录中心</el-button>
+          <el-button type="primary" @click="navigate('/')">回到实验记录</el-button>
         </template>
       </el-result>
 

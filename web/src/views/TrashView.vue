@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessageBox } from 'element-plus'
+import TrashItemsView from './admin/TrashItemsView.vue'
 import { ElMessage } from '../ui/message'
 import { trashApi } from '../api'
 import { useAuthStore, LEVELS } from '../auth'
@@ -23,6 +24,8 @@ const store = useAppStore()
 const rows = ref([])
 const total = ref(0)
 const loading = ref(false)
+
+const activeTab = ref('files')
 
 const filters = reactive({ kind: '', project: '', page: 1, pageSize: 50 })
 
@@ -127,9 +130,18 @@ onMounted(load)
   <div class="page trash-view">
     <PageHeader
       title="回收站"
-      subtitle="删除的模板 / 文档 / 附件 / 规则先移到这里，可恢复或彻底删除"
+      subtitle="删除的内容先移到这里，可恢复或彻底删除；记录与模板保留 30 天后自动清除"
     />
 
+    <el-tabs v-model="activeTab" class="trash-tabs">
+      <el-tab-pane label="文件" name="files" />
+
+      <el-tab-pane label="记录与模板" name="items" lazy>
+        <TrashItemsView embedded @changed="load" />
+      </el-tab-pane>
+    </el-tabs>
+
+    <template v-if="activeTab === 'files'">
     <el-form class="search-bar" :inline="true" label-width="70px" @submit.prevent>
       <el-form-item label="类型">
         <el-select v-model="filters.kind" placeholder="全部" clearable style="width: 140px" @change="onQuery">
@@ -203,6 +215,7 @@ onMounted(load)
         @size-change="onQuery"
       />
     </div>
+    </template>
   </div>
 </template>
 

@@ -120,7 +120,7 @@ onMounted(load)
   <div class="page templates-page">
     <div class="page-head">
       <div>
-        <h1 class="page-head__title">模板库</h1>
+        <h1 class="page-head__title">记录模板</h1>
         <p class="page-head__sub">记录格式在这里定义；新建记录时从这里选一份</p>
       </div>
 

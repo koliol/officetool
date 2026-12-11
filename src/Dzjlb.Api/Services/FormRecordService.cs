@@ -603,28 +603,34 @@ public sealed class FormRecordService(
         }
     }
 
+    /// <summary>
+    /// 记录号：项目-检项-日期-两位流水号。
+    ///
+    /// 取最大值而不是"最后一条 +1"：两位补零后字符串排序在跨 99 时不可靠
+    /// （"99" > "100"），按字符串取最大会重复发号。这里直接解析数字取 max。
+    /// </summary>
     private async Task<string> NextRecordNoAsync(string project, string check, CancellationToken ct)
     {
-        var prefix = $"{project}-{check}-{DateTime.Now:yyyyMMdd}";
+        var prefix = $"{project}-{check}-{DateTime.Now:yyyyMMdd}-";
 
-        var last = await _db.FormRecords.AsNoTracking()
+        var tails = await _db.FormRecords.AsNoTracking()
             .Where(r => r.RecordNo.StartsWith(prefix))
-            .OrderByDescending(r => r.RecordNo)
             .Select(r => r.RecordNo)
-            .FirstOrDefaultAsync(ct);
+            .ToListAsync(ct);
 
-        var next = 1;
+        var max = 0;
 
-        if (last is not null)
+        foreach (var recordNo in tails)
         {
-            var tail = last[(last.LastIndexOf('-') + 1)..];
-            if (int.TryParse(tail, out var parsed))
+            var tail = recordNo[prefix.Length..];
+
+            if (int.TryParse(tail, out var value) && value > max)
             {
-                next = parsed + 1;
+                max = value;
             }
         }
 
-        return $"{prefix}-{next:000}";
+        return $"{prefix}{max + 1:00}";
     }
 
     private string UniqueFileName(string directory, string fileName)

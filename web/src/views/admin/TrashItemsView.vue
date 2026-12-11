@@ -9,6 +9,13 @@ import { onMounted, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { entityTrashApi } from '../../api'
 
+const props = defineProps({
+  // 内嵌到「回收站」页时不要再渲染自己的页头，避免出现两个标题
+  embedded: { type: Boolean, default: false },
+})
+
+const emit = defineEmits(['changed'])
+
 const rows = ref([])
 const loading = ref(false)
 const kind = ref('')
@@ -36,6 +43,7 @@ async function restore(row) {
     await entityTrashApi.restore(row.id)
     ElMessage.success('已恢复')
     await reload()
+    emit('changed')
   } catch (error) {
     // 编码被占用时会在这里返回 409，原因要原样展示，不能吞掉
     ElMessage.error(error?.message || '恢复失败')
@@ -57,6 +65,7 @@ async function purge(row) {
     await entityTrashApi.purge(row.id)
     ElMessage.success('已彻底删除')
     await reload()
+    emit('changed')
   } catch (error) {
     ElMessage.error(error?.message || '删除失败')
   }
@@ -66,8 +75,8 @@ onMounted(reload)
 </script>
 
 <template>
-  <div class="page trash-items-page">
-    <div class="page-head">
+  <div class="page trash-items-page" :class="{ 'is-embedded': embedded }">
+    <div v-if="!embedded" class="page-head">
       <div>
         <h1 class="page-head__title">回收站</h1>
         <p class="page-head__sub">删除的内容在此保留 30 天，到期自动清除；期间可随时恢复。</p>
@@ -110,6 +119,10 @@ onMounted(reload)
 <style scoped>
 .trash-items-page {
   padding: 16px;
+}
+
+.trash-items-page.is-embedded {
+  padding: 0;
 }
 
 .page-head {

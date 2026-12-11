@@ -15,10 +15,10 @@ import { reactive } from 'vue'
 
 /** 路由表。`admin: true` 的页面只有系统管理员可见（App.vue 里做跳转）。 */
 export const routes = [
-  { path: '/', name: 'workspace', title: '记录中心' },
+  { path: '/', name: 'workspace', title: '实验记录' },
   { path: '/record', name: 'record', title: '填写记录' },
   { path: '/print-record', name: 'print-record', title: '打印记录' },
-  { path: '/templates', name: 'templates', title: '模板库' },
+  { path: '/templates', name: 'templates', title: '记录模板' },
   { path: '/template-editor', name: 'template-editor', title: '模板设计' },
   { path: '/legacy-files', name: 'legacy-files', title: '历史文件' },
   { path: '/trash', name: 'trash', title: '回收站' },
@@ -27,7 +27,7 @@ export const routes = [
   { path: '/admin/groups', name: 'admin-groups', title: '用户组', admin: true },
   { path: '/admin/acl', name: 'admin-acl', title: '授权配置', admin: true },
   { path: '/admin/rules', name: 'admin-rules', title: '提取规则', admin: true },
-  { path: '/admin/instruments', name: 'admin-instruments', title: '仪器台账', admin: true },
+  { path: '/admin/instruments', name: 'admin-instruments', title: '仪器信息', admin: true },
   { path: '/admin/trash-items', name: 'admin-trash-items', title: '回收站', admin: true },
   { path: '/login', name: 'login', title: '登录', anonymous: true },
   { path: '/forbidden', name: 'forbidden', title: '无权访问', anonymous: true },
