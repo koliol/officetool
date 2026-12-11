@@ -340,7 +340,8 @@ using (var scope = app.Services.CreateScope())
     await DatabaseInitializer.InitializeAsync(db, app.Logger);
 
     // 内置内容（表单模板 + 提取规则）随版本升级，用户自建的内容不动
-    await BuiltInContentSeeder.SeedAsync(db, app.Logger);
+    // 去内置化：模板与规则改由导入包提供，启动不再播种。
+// 保留调用会让清库变成删了又回来——库里的内容只应由导入接口产生。
 
     // 首次部署引导：Users 表为空时创建本地超管。
     // 必须有这个逃生舱——ACL 配错导致全员无权限时，仍要有人能进去修。
