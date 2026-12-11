@@ -46,3 +46,6 @@ _eln/
 _smk/
 _ui/
 _ui2/
+
+# 导入包含业务内容，不进公开仓库
+import-package/
