@@ -187,10 +187,11 @@ onMounted(load)
         </el-table-column>
 
         <el-table-column
-          v-for="field in fields"
+          v-for="(field, index) in fields"
           :key="field.key"
           :label="field.unit ? `${field.name}（${field.unit}）` : field.name"
-          width="240"
+          :width="index < fields.length - 1 ? 240 : undefined"
+          :min-width="index === fields.length - 1 ? 240 : undefined"
         >
           <template #default="{ row }">
             <el-input
