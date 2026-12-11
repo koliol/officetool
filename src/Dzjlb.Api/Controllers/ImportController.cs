@@ -27,6 +27,74 @@ public sealed class ImportController(ImportService imports) : ControllerBase
         new("instruments", "仪器", "型号 + 编号"),
     ];
 
+    /// <summary>
+    /// 下载导入模板：每个类型给一条**可直接改的示例**，而不是一堆字段说明。
+    /// 示例能直接导入成功，用户改起来最快；纯文档式的模板没人读。
+    /// </summary>
+    [HttpGet("{kind}/sample")]
+    public JsonResult Sample(string kind)
+    {
+        object sample = kind.ToLowerInvariant() switch
+        {
+            "projects" => new { items = new[] { new { name = "QL2637" } } },
+
+            "checks" => new { items = new[] { new { project = "QL2637", code = "NGLYCAN" } } },
+
+            "templates" => new
+            {
+                items = new[]
+                {
+                    new
+                    {
+                        code = "GLYCAN_TYPE_QL2637",
+                        name = "QL2637 糖型分析记录",
+                        category = "理化检验",
+                        description = "由 QL2637 N 糖谱 SOP 生成",
+                        isEnabled = true,
+                        scope = "Project",
+                        projectId = (int?)null,
+                        schema = new
+                        {
+                            sections = new[]
+                            {
+                                new { key = "procedure", title = "方法与过程", fields = Array.Empty<object>() },
+                                new { key = "result", title = "结果", fields = Array.Empty<object>() },
+                            },
+                        },
+                    },
+                },
+            },
+
+            "rules" => new
+            {
+                items = new[]
+                {
+                    new
+                    {
+                        code = "glycan_empower_QL2637",
+                        name = "QL2637 糖型（Empower 峰表）",
+                        category = "理化检验",
+                        description = "",
+                        isEnabled = true,
+                        rule = new { templateCode = "GLYCAN_TYPE_QL2637", targets = Array.Empty<object>() },
+                    },
+                },
+            },
+
+            "instruments" => new
+            {
+                items = new[]
+                {
+                    new { model = "Waters e2695", serialNo = "E2695-01", remark = "1 号机", isActive = true },
+                },
+            },
+
+            _ => throw new BadRequestException($"不支持的导入类型：{kind}"),
+        };
+
+        return new JsonResult(sample);
+    }
+
     [HttpPost("{kind}")]
     public async Task<ImportResult> Import(
         string kind,
