@@ -202,9 +202,6 @@ onMounted(load)
           </template>
         </el-table-column>
 
-        <!-- 占位列：所有数据列都是固定宽，右侧会留白，这列把剩余宽度吃掉 -->
-        <el-table-column min-width="40" />
-
         <template #empty>
           <div class="empty-state">
             <p>还没有项目。先在「实验记录」里导入或新建项目。</p>
@@ -294,6 +291,8 @@ onMounted(load)
 }
 
 .info-panel {
+  width: 100%;
+  box-sizing: border-box;
   padding: 12px;
   /* 列多起来会超出视口：让表格在自己的框里横向滚动，
      不要把整页拖出一条横向滚动条（整页横滚会让页头也一起移走） */
