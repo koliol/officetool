@@ -206,7 +206,6 @@ function onDateChange(key, withTime, value) {
         v-else-if="field.type === 'number'"
         :model-value="valueOf(field.key) === '' ? undefined : Number(valueOf(field.key))"
         :disabled="disabled"
-        :precision="2"
         :controls="false"
         class="w-full"
         @update:model-value="(v) => set(field.key, v === undefined ? '' : v)"

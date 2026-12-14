@@ -159,8 +159,8 @@ onMounted(load)
 
         <div class="section-body">
           <template v-for="field in section.fields" :key="field.key">
-            <!-- 表格：整块占满，保留两级表头与固定行 -->
-            <div v-if="field.type === 'table'" class="print-field is-block">
+            <!-- 表格：整块占满，保留两级表头与固定行；结果表上下留一行裁剪距离 -->
+            <div v-if="field.type === 'table'" class="print-field is-block is-table">
               <p class="field-label">{{ field.label }}</p>
               <FormTable :field="field" :model-value="valueOf(field.key)" print />
             </div>
@@ -334,6 +334,11 @@ onMounted(load)
 .print-field.is-block {
   flex-basis: 100%;
   display: block;
+}
+
+/* 结果表上下留一行裁剪距离：沿空白处剪下即可单独归档/粘贴 */
+.print-field.is-table {
+  margin: 22px 0;
 }
 
 .field-label {
