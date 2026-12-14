@@ -73,6 +73,103 @@ def api_projects(c, qs):
     return {"projects": [dict(r) for r in c.execute(sql, args)]}
 
 
+def api_group(c, payload):
+    """Group selected projects by their method value for a single inspection item.
+
+    Same method value -> one row (projects merged); different values -> separate rows.
+    Projects with no method (none) are included as an explicit group.
+    """
+    pids = [int(x) for x in payload.get("project_ids", []) if str(x).isdigit()]
+    item_ids = [int(x) for x in payload.get("item_ids", []) if str(x).isdigit()]
+    if not pids or not item_ids:
+        return {"error": "project_ids and item_ids are required"}
+    iid = item_ids[0]
+
+    ph = ",".join("?" * len(pids))
+    projects = [
+        dict(r)
+        for r in c.execute(
+            f"""SELECT p.id,p.code,i.name AS institute_name,p.leader,p.transfer_status
+                FROM projects p JOIN institutes i ON i.id=p.institute_id
+                WHERE p.id IN ({ph})""",
+            pids,
+        )
+    ]
+    order = {p["id"]: idx for idx, p in enumerate(projects)}
+    projects.sort(key=lambda p: order[p["id"]])
+
+    rows = c.execute(
+        f"""SELECT m.project_id,m.raw_value,m.category,m.method_key,m.note
+            FROM methods m WHERE m.project_id IN ({ph}) AND m.item_id=?""",
+        pids + [iid],
+    ).fetchall()
+    by_project = {r["project_id"]: dict(r) for r in rows}
+
+    item = c.execute("SELECT id,canonical_name FROM items WHERE id=?", (iid,)).fetchone()
+    if not item:
+        return {"error": "item not found"}
+
+    def group_key_of(m):
+        if not m:
+            return ("none", "无 / 不涉及")
+        cat = m["category"]
+        raw = (m["raw_value"] or "").strip()
+        if cat == "none":
+            return ("none", "无 / 不涉及")
+        if cat == "coded":
+            code = m["method_key"].split("|")[0] or raw
+            return ("coded:" + code, code)
+        if cat == "platform":
+            return ("platform:" + m["method_key"], m["raw_value"] or "平台方法")
+        if cat == "project_sop":
+            return ("project_sop:" + raw, raw)
+        return ("other:" + raw, raw)
+
+    groups = {}
+    for p in projects:
+        m = by_project.get(p["id"])
+        gkey, display = group_key_of(m)
+        cat = m["category"] if m else "none"
+        if gkey not in groups:
+            groups[gkey] = {
+                "group_key": gkey,
+                "display": display,
+                "category": cat,
+                "category_label": CATEGORY_LABELS.get(cat, "未知"),
+                "raw_variants": [],
+                "projects": [],
+            }
+        g = groups[gkey]
+        raw = (m["raw_value"] if m else "").strip()
+        if raw and raw not in g["raw_variants"]:
+            g["raw_variants"].append(raw)
+        g["projects"].append(
+            {
+                "id": p["id"],
+                "code": p["code"],
+                "institute_name": p["institute_name"],
+                "leader": p["leader"],
+                "transfer_status": p["transfer_status"],
+                "note": (m["note"] if m else ""),
+            }
+        )
+
+    result = sorted(
+        groups.values(),
+        key=lambda g: (-len(g["projects"]), g["category"], g["display"]),
+    )
+    return {
+        "item": {"id": item["id"], "name": item["canonical_name"]},
+        "projects": projects,
+        "groups": result,
+        "stats": {
+            "project_count": len(projects),
+            "group_count": len(result),
+            "diff_groups": len(result) if len(result) > 1 else 0,
+        },
+    }
+
+
 def api_compare(c, payload):
     pids = [int(x) for x in payload.get("project_ids", []) if str(x).isdigit()]
     iids = [int(x) for x in payload.get("item_ids", []) if str(x).isdigit()]
@@ -206,7 +303,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path != "/api/compare":
+        if u.path not in ("/api/compare", "/api/group"):
             self.send_json({"error": "not found"}, 404)
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -217,7 +314,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         c = conn()
         try:
-            self.send_json(api_compare(c, payload))
+            if u.path == "/api/group":
+                self.send_json(api_group(c, payload))
+            else:
+                self.send_json(api_compare(c, payload))
         finally:
             c.close()
 

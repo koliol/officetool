@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { ElMessage } from '../ui/message'
 import { useAppStore } from '../store'
@@ -103,6 +103,139 @@ const filteredProjects = computed(() => {
   const kw = keyword.value.trim().toLowerCase()
   if (!kw) return store.projects
   return store.projects.filter((p) => p.name.toLowerCase().includes(kw))
+})
+
+/* ── 虚拟滚动 ──────────────────────────────────────────────────
+ * 项目多了以后，展开全部会有上千行；一次性挂载既慢又占内存。
+ * 这里把树摊平成「项目行 + 检项行 + 空提示行」的一维数组，
+ * 只渲染可视区（含上下缓冲），滚动时用 translateY 平移窗口。
+ * 行高必须固定，否则算不出偏移量。
+ */
+const PROJECT_H = 34
+const CHECK_H = 32
+const EMPTY_H = 40
+const OVERSCAN = 4
+
+const flatRows = computed(() => {
+  const rows = []
+
+  for (const project of filteredProjects.value) {
+    rows.push({ kind: 'project', key: 'p' + project.id, project, h: PROJECT_H })
+
+    if (!isExpanded(project.name)) continue
+
+    const checks = project.checks ?? []
+
+    if (checks.length === 0) {
+      rows.push({ kind: 'empty', key: 'e' + project.id, project, h: EMPTY_H })
+      continue
+    }
+
+    for (const check of checks) {
+      rows.push({
+        kind: 'check',
+        key: project.name + '/' + check.name,
+        project,
+        check,
+        h: CHECK_H,
+      })
+    }
+  }
+
+  return rows
+})
+
+/** 每行顶部偏移，末尾多存一个总高度 */
+const rowOffsets = computed(() => {
+  const offsets = []
+  let acc = 0
+
+  for (const row of flatRows.value) {
+    offsets.push(acc)
+    acc += row.h
+  }
+
+  offsets.push(acc)
+  return offsets
+})
+
+const totalHeight = computed(() => rowOffsets.value[rowOffsets.value.length - 1] ?? 0)
+
+const scrollRef = ref(null)
+const scrollTop = ref(0)
+const viewportHeight = ref(600)
+
+let rafId = 0
+let resizeObserver = null
+
+function onScroll(event) {
+  const top = event.target.scrollTop
+
+  if (rafId) cancelAnimationFrame(rafId)
+  rafId = requestAnimationFrame(() => {
+    scrollTop.value = top
+  })
+}
+
+function measureViewport() {
+  const el = scrollRef.value
+  if (el) viewportHeight.value = el.clientHeight || 600
+}
+
+function startIndex() {
+  const top = scrollTop.value
+  const offsets = rowOffsets.value
+  let lo = 0
+  let hi = flatRows.value.length - 1
+  let ans = 0
+
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    if ((offsets[mid] ?? 0) <= top) {
+      ans = mid
+      lo = mid + 1
+    } else {
+      hi = mid - 1
+    }
+  }
+
+  return Math.max(0, ans - OVERSCAN)
+}
+
+const visibleRows = computed(() => {
+  const start = startIndex()
+  const limit = scrollTop.value + viewportHeight.value
+  const offsets = rowOffsets.value
+
+  let end = start
+  while (end < flatRows.value.length && (offsets[end] ?? 0) < limit) end += 1
+
+  return flatRows.value.slice(start, Math.min(flatRows.value.length, end + OVERSCAN))
+})
+
+const padTop = computed(() => rowOffsets.value[startIndex()] ?? 0)
+
+onMounted(() => {
+  measureViewport()
+
+  if (typeof ResizeObserver !== 'undefined' && scrollRef.value) {
+    resizeObserver = new ResizeObserver(measureViewport)
+    resizeObserver.observe(scrollRef.value)
+  }
+})
+
+onBeforeUnmount(() => {
+  if (rafId) cancelAnimationFrame(rafId)
+  resizeObserver?.disconnect()
+})
+
+// 展开/收起或筛选后总高度会变，滚动位置可能越界，拉回来
+watch(totalHeight, async () => {
+  await nextTick()
+  const el = scrollRef.value
+  if (el && el.scrollTop > totalHeight.value) {
+    el.scrollTop = Math.max(0, totalHeight.value - el.clientHeight)
+  }
 })
 
 const totalChecks = computed(() =>
@@ -374,7 +507,7 @@ function onCheckCommand(command, project, check) {
       </div>
     </div>
 
-    <div class="tree-scroll">
+    <div ref="scrollRef" class="tree-scroll" @scroll.passive="onScroll">
       <div v-if="!filteredProjects.length" class="tree-empty">
         <el-icon :size="26"><FolderOpened /></el-icon>
         <p v-if="keyword">没有匹配「{{ keyword }}」的项目</p>
@@ -384,89 +517,98 @@ function onCheckCommand(command, project, check) {
         </el-button>
       </div>
 
-      <div v-for="project in filteredProjects" :key="project.id" class="project-block">
-        <div
-          class="node is-project"
-          :class="{ 'is-active': isProjectActive(project) }"
-          @click="pickProject(project)"
-        >
-          <button
-            class="caret"
-            type="button"
-            :title="isExpanded(project.name) ? '收起' : '展开'"
-            @click.stop="toggle(project.name)"
-          >
-            <el-icon :class="{ 'is-open': isExpanded(project.name) }"><ArrowRight /></el-icon>
-          </button>
-
-          <el-icon class="node-icon"><FolderFilled /></el-icon>
-          <span class="node-name" :title="project.name">{{ project.displayName || project.name }}</span>
-          <span class="node-count">{{ project.checks?.length || 0 }}</span>
-
-          <el-dropdown
-            trigger="click"
-            placement="bottom-end"
-            @command="(cmd) => onProjectCommand(cmd, project)"
-          >
-            <button class="node-menu" type="button" title="该项目可执行的操作" @click.stop>
-              <el-icon><MoreFilled /></el-icon>
-            </button>
-            <template #dropdown>
-              <el-dropdown-menu>
-                <el-dropdown-item command="rename" :disabled="!canManageProject(project.id)">
-                  设置中文名
-                </el-dropdown-item>
-                <el-dropdown-item command="new-check" :disabled="!canManageProject(project.id)">
-                  新建检项
-                </el-dropdown-item>
-                <el-dropdown-item command="remove" divided :disabled="!canManageProject(project.id)">
-                  删除项目
-                </el-dropdown-item>
-              </el-dropdown-menu>
-            </template>
-          </el-dropdown>
-        </div>
-
-        <div v-if="isExpanded(project.name)" class="check-list">
-          <div
-            v-for="check in project.checks"
-            :key="`${project.name}/${check.name}`"
-            class="node is-check"
-            :class="{ 'is-active': isCheckActive(project, check) }"
-            @click="pickCheck(project, check)"
-          >
-            <span class="branch" aria-hidden="true"></span>
-            <span class="check-dot" aria-hidden="true"></span>
-            <span class="node-name" :title="check.name">{{ check.displayName || check.name }}</span>
-
-            <el-dropdown
-              trigger="click"
-              placement="bottom-end"
-              @command="(cmd) => onCheckCommand(cmd, project, check)"
+      <div v-else class="tree-virtual" :style="{ height: totalHeight + 'px' }">
+        <div class="tree-window" :style="{ transform: 'translateY(' + padTop + 'px)' }">
+          <template v-for="row in visibleRows" :key="row.key">
+            <!-- 项目行 -->
+            <div
+              v-if="row.kind === 'project'"
+              class="node is-project"
+              :class="{ 'is-active': isProjectActive(row.project) }"
+              @click="pickProject(row.project)"
             >
-              <button class="node-menu" type="button" title="该检项可执行的操作" @click.stop>
-                <el-icon><MoreFilled /></el-icon>
+              <button
+                class="caret"
+                type="button"
+                :title="isExpanded(row.project.name) ? '收起' : '展开'"
+                @click.stop="toggle(row.project.name)"
+              >
+                <el-icon :class="{ 'is-open': isExpanded(row.project.name) }"><ArrowRight /></el-icon>
               </button>
-              <template #dropdown>
-                <el-dropdown-menu>
-                  <el-dropdown-item command="rename">设置中文名</el-dropdown-item>
-                  <el-dropdown-item command="remove" divided :disabled="!canDeleteCheck(check)">
-                    删除检项
-                  </el-dropdown-item>
-                </el-dropdown-menu>
-              </template>
-            </el-dropdown>
-          </div>
 
-          <button
-            v-if="!project.checks?.length"
-            class="check-empty"
-            type="button"
-            :disabled="!canManageProject(project.id)"
-            @click="openCheckDialog(project.name)"
-          >
-            尚无检项，点击新建第一个
-          </button>
+              <el-icon class="node-icon"><FolderFilled /></el-icon>
+              <span class="node-name" :title="row.project.name">
+                {{ row.project.displayName || row.project.name }}
+              </span>
+              <span class="node-count">{{ row.project.checks?.length || 0 }}</span>
+
+              <el-dropdown
+                trigger="click"
+                placement="bottom-end"
+                @command="(cmd) => onProjectCommand(cmd, row.project)"
+              >
+                <button class="node-menu" type="button" title="该项目可执行的操作" @click.stop>
+                  <el-icon><MoreFilled /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="rename" :disabled="!canManageProject(row.project.id)">
+                      设置中文名
+                    </el-dropdown-item>
+                    <el-dropdown-item command="new-check" :disabled="!canManageProject(row.project.id)">
+                      新建检项
+                    </el-dropdown-item>
+                    <el-dropdown-item command="remove" divided :disabled="!canManageProject(row.project.id)">
+                      删除项目
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+
+            <!-- 检项行 -->
+            <div
+              v-else-if="row.kind === 'check'"
+              class="node is-check"
+              :class="{ 'is-active': isCheckActive(row.project, row.check) }"
+              @click="pickCheck(row.project, row.check)"
+            >
+              <span class="branch" aria-hidden="true"></span>
+              <span class="check-dot" aria-hidden="true"></span>
+              <span class="node-name" :title="row.check.name">
+                {{ row.check.displayName || row.check.name }}
+              </span>
+
+              <el-dropdown
+                trigger="click"
+                placement="bottom-end"
+                @command="(cmd) => onCheckCommand(cmd, row.project, row.check)"
+              >
+                <button class="node-menu" type="button" title="该检项可执行的操作" @click.stop>
+                  <el-icon><MoreFilled /></el-icon>
+                </button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item command="rename">设置中文名</el-dropdown-item>
+                    <el-dropdown-item command="remove" divided :disabled="!canDeleteCheck(row.check)">
+                      删除检项
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
+            </div>
+
+            <!-- 空项目：提示新建第一个检项 -->
+            <button
+              v-else
+              class="check-empty"
+              type="button"
+              :disabled="!canManageProject(row.project.id)"
+              @click="openCheckDialog(row.project.name)"
+            >
+              尚无检项，点击新建第一个
+            </button>
+          </template>
         </div>
       </div>
     </div>
@@ -609,6 +751,39 @@ function onCheckCommand(command, project, check) {
   min-height: 0;
   overflow: auto;
   padding: 4px 8px 8px;
+  position: relative;
+}
+
+/* 虚拟列表：外层撑出总高度，窗口按 translateY 定位 */
+.tree-virtual {
+  position: relative;
+  width: 100%;
+}
+
+.tree-window {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  will-change: transform;
+}
+
+/* 行高必须与脚本里的 PROJECT_H / CHECK_H / EMPTY_H 一致 */
+.node.is-project {
+  height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.node.is-check {
+  height: 32px;
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.check-empty {
+  height: 40px;
+  width: 100%;
 }
 
 .tree-empty {
