@@ -1,5 +1,5 @@
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 import { ElMessageBox } from 'element-plus'
 import { ElMessage } from '../ui/message'
 import { useAppStore } from '../store'
@@ -44,10 +44,25 @@ const checkDialog = reactive({ visible: false, name: '', busy: false })
 const keyword = ref('')
 
 /**
- * 折叠状态用「已折叠项目名」记录，而不是「已展开」：
- * 默认全部展开（新项目自动可见），用户收起过的那几个才需要记。
+ * 折叠状态用「已折叠项目名」记录，而不是「已展开」。
+ *
+ * 项目/检项多了以后（现在 79 项目 / 747 检项），默认全部展开会让首屏一次性
+ * 实例化几百个检项行和同数量的下拉菜单组件，明显拖慢页面。改为：首次加载
+ * 只展开当前选中的项目，其余收起；用户点「展开」再按需渲染。
  */
 const collapsed = ref(new Set())
+const treeInitialized = ref(false)
+
+watch(
+  () => store.projects,
+  (list) => {
+    if (!Array.isArray(list) || list.length === 0 || treeInitialized.value) return
+    treeInitialized.value = true
+    const keep = store.currentProject
+    collapsed.value = new Set(list.filter((p) => p.name !== keep).map((p) => p.name))
+  },
+  { immediate: true },
+)
 
 function isExpanded(name) {
   return !collapsed.value.has(name)
@@ -60,6 +75,14 @@ function toggle(name) {
   } else {
     next.add(name)
   }
+  collapsed.value = next
+}
+
+/** 选中项目时自动展开，避免"点了却看不到检项" */
+function ensureExpanded(name) {
+  if (!name || !collapsed.value.has(name)) return
+  const next = new Set(collapsed.value)
+  next.delete(name)
   collapsed.value = next
 }
 
@@ -88,10 +111,12 @@ const isCheckActive = (project, check) =>
   store.currentProject === project.name && store.currentCheck === check.name
 
 async function pickProject(project) {
+  ensureExpanded(project.name)
   await store.pick(project.name, '')
 }
 
 async function pickCheck(project, check) {
+  ensureExpanded(project.name)
   await store.pick(project.name, check.name)
 }
 
@@ -397,7 +422,7 @@ function onCheckCommand(command, project, check) {
           </el-dropdown>
         </div>
 
-        <div v-show="isExpanded(project.name)" class="check-list">
+        <div v-if="isExpanded(project.name)" class="check-list">
           <div
             v-for="check in project.checks"
             :key="`${project.name}/${check.name}`"
@@ -419,8 +444,8 @@ function onCheckCommand(command, project, check) {
               </button>
               <template #dropdown>
                 <el-dropdown-menu>
-                  <el-dropdown-item command="remove" :disabled="!canDeleteCheck(check)">
-                <el-dropdown-item command="rename">设置中文名</el-dropdown-item>
+                  <el-dropdown-item command="rename">设置中文名</el-dropdown-item>
+                  <el-dropdown-item command="remove" divided :disabled="!canDeleteCheck(check)">
                     删除检项
                   </el-dropdown-item>
                 </el-dropdown-menu>
