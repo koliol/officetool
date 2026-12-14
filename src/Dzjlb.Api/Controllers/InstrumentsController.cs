@@ -55,10 +55,11 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
             .ToList();
     }
 
-    /// <summary>供模板下拉取选项：型号 / 编号 / 常用名 / 检测器。</summary>
+    /// <summary>供模板下拉取选项：型号 / 编号 / 常用名 / 检测器。model 用于"选型号后只列该型号编号"的联动。</summary>
     [HttpGet("options")]
     public async Task<InstrumentOptionsDto> Options(
         [FromQuery] string? check = null,
+        [FromQuery] string? model = null,
         CancellationToken ct = default)
     {
         var all = await _db.Instruments.AsNoTracking()
@@ -73,6 +74,12 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
             ? all
             : all.Where(i => i.CheckScope.Length == 0 || i.CheckScope.Split(',').Contains(code)).ToList();
 
+        // 联动：给了型号就只返回该型号的编号；型号清单始终返回全量，方便回切
+        var modelKey = (model ?? string.Empty).Trim();
+        var serialRows = modelKey.Length == 0
+            ? rows
+            : rows.Where(r => string.Equals(r.Model, modelKey, StringComparison.OrdinalIgnoreCase)).ToList();
+
         var detectorNames = await _db.InstrumentDetectors.AsNoTracking()
             .Where(d => d.IsActive)
             .Select(d => d.Name)
@@ -82,7 +89,7 @@ public sealed class InstrumentsController(AppDbContext db) : ControllerBase
 
         return new InstrumentOptionsDto(
             rows.Select(r => r.Model).Distinct().ToList(),
-            rows.Select(r => r.SerialNo).Distinct().ToList(),
+            serialRows.Select(r => r.SerialNo).Distinct().ToList(),
             rows.Where(r => r.Alias.Length > 0).Select(r => r.Alias).Distinct().ToList(),
             detectorNames);
     }

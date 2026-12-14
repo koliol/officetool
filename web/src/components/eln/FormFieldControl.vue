@@ -24,11 +24,11 @@ const instrumentOptionsCache = new Map()
  * 缓存键带检项：不同检项适用不同仪器（台账里的 CheckScope），
  * 只按一次请求缓存会把上一份检项的仪器用到另一份上。
  */
-function loadInstrumentOptions(check) {
-  const key = check || ''
+function loadInstrumentOptions(check, model) {
+  const key = (check || '') + '|' + (model || '')
 
   if (!instrumentOptionsCache.has(key)) {
-    const promise = instrumentApi.options(check).catch((error) => {
+    const promise = instrumentApi.options(check, model).catch((error) => {
       instrumentOptionsCache.delete(key)
       throw error
     })
@@ -37,6 +37,12 @@ function loadInstrumentOptions(check) {
   }
 
   return instrumentOptionsCache.get(key)
+}
+
+/** 编号字段的联动来源：schema 里给它写了 modelKey，就取同级字段的值当型号 */
+function linkedModelValue() {
+  const key = props.field?.modelKey
+  return key ? (props.data?.[key] ?? '') : ''
 }
 
 const props = defineProps({
@@ -59,13 +65,23 @@ async function refreshRemoteOptions() {
   if (!source) return
 
   try {
-    const data = await loadInstrumentOptions(props.check)
+    // 编号按所选型号联动：型号未选时给全部编号，选了就只给该型号的
+    const model = source === 'instruments.no' ? linkedModelValue() : ''
+    const data = await loadInstrumentOptions(props.check, model)
     remoteOptions.value =
       source === 'instruments.model'
         ? (data.models ?? [])
         : source === 'instruments.detectors'
           ? (data.detectors ?? [])
           : (data.serialNos ?? [])
+
+    // 换了型号后，原编号若已不在新列表里就清空，避免留下"型号-编号"不匹配的组合
+    if (source === 'instruments.no') {
+      const current = props.data?.[props.field.key]
+      if (current && !remoteOptions.value.includes(current)) {
+        emit('set', props.field.key, '')
+      }
+    }
   } catch {
     // 取不到就留空：下拉空着比胡乱给几个选项安全，用户会来问而不是选错
     remoteOptions.value = []
@@ -76,6 +92,9 @@ onMounted(refreshRemoteOptions)
 
 // 记录的检项是异步加载的：挂载时可能还没有 check，加载完要按检项重新取一次
 watch(() => props.check, refreshRemoteOptions)
+
+// 联动：型号变了，编号选项要跟着换
+watch(() => linkedModelValue(), refreshRemoteOptions)
 
 const selectOptions = computed(() => {
   const local = Array.isArray(props.field?.options) ? props.field.options : []
