@@ -338,9 +338,10 @@ watch(
 
     <div class="app-body">
       <div class="app-view">
-        <WorkspaceView v-if="view === '/'" />
+        <!-- 工作台常驻：返回时直接显示上次内容，避免重建与重复等待 -->
+        <WorkspaceView v-show="view === '/'" />
 
-        <RecordView v-else-if="view === '/record'" />
+        <RecordView v-if="view === '/record'" />
 
         <TemplatesView v-else-if="view === '/templates'" />
 

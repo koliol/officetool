@@ -3,7 +3,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import ImportPanel from '../components/eln/ImportPanel.vue'
 import { ElMessageBox } from 'element-plus'
 import { ElMessage } from '../ui/message'
-import { navigate } from '../router'
+import { current, navigate } from '../router'
 import { elnApi, entityTrashApi, importSampleApi } from '../api'
 import { useAppStore } from '../store'
 import { pushNotice } from '../ui/notices'
@@ -266,6 +266,15 @@ watch(
   () => {
     filters.page = 1
     load()
+  },
+)
+
+// 工作台组件常驻，从别的页面返回时不会重新挂载：
+// 先显示已有内容（若有缓存则零等待），再静默刷新一次。
+watch(
+  () => current.path,
+  (path) => {
+    if (path === '/') load({ silent: true })
   },
 )
 </script>
