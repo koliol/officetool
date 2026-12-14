@@ -23,8 +23,6 @@ const auth = useAuthStore()
 
 const rows = ref([])
 // 仅在 #/?debug=1 时用于定位首屏与返回时的耗时，不影响正常使用
-const mountAt = typeof performance !== 'undefined' ? performance.now() : 0
-const __t0 = mountAt
 const total = ref(0)
 const loading = ref(false)
 
@@ -100,11 +98,7 @@ async function load({ silent = false } = {}) {
     if (!hit) ElMessageError(error)
   } finally {
     loading.value = false
-    console.log('[t] list settled', hit ? 'cache' : 'net', Math.round(performance.now() - __t0))
 
-    if (window.location.hash.includes('debug=1')) {
-      document.title = `实验记录 ${hit ? 'cache' : 'net'} ${Math.round(performance.now() - mountAt)}ms`
-    }
   }
 }
 
@@ -246,12 +240,7 @@ function openRecord(row) {
 
 // 工作台常驻（v-show），登录页也会挂载：未登录时不要发请求，
 // 否则会弹一串 401 提示；登录完成后再拉。
-function logTableMounted() {
-  console.log('[t] table mounted', Math.round(performance.now() - __t0))
-}
-
 onMounted(() => {
-  console.log('[t] workspace mounted', Math.round(performance.now() - __t0))
   if (auth.authenticated) load()
 })
 
@@ -391,7 +380,6 @@ watch(
             ref="tableRef"
             :data="rows"
             border
-            @vue:mounted="logTableMounted"
             size="small"
             row-key="id"
             @row-click="openRecord"

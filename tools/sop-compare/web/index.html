@@ -1,157 +1,226 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>SOP 参数异同点对比</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SOP 正文逐段对比</title>
 <style>
   :root{
-    --bg:#f5f7fa; --panel:#fff; --border:#dbe3ec; --text:#1e293b; --muted:#64748b;
-    --primary:#2563eb; --primary-light:#eff6ff; --header:#f8fafc;
+    --bg:#f6f7f9; --panel:#fff; --line:#d9dee6; --text:#1f2937; --muted:#6b7280;
+    --accent:#2563eb; --accent-soft:#eff5ff; --diff:#dc2626; --diff-bg:#fff4f2;
+    --same-bg:#f0fdf6; --chip:#eef2f7; --head:#f3f4f6;
   }
   *{box-sizing:border-box}
-  body{margin:0;font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;background:var(--bg);color:var(--text);font-size:13px}
-  header{background:linear-gradient(135deg,#1e3a8a,#2563eb);color:#fff;padding:12px 20px;display:flex;justify-content:space-between;align-items:center}
-  header h1{margin:0;font-size:17px;font-weight:600}
-  header span{font-size:11px;opacity:.85}
-  .wrap{max-width:1100px;margin:0 auto;padding:16px}
-  .controls{background:var(--panel);border:1px solid var(--border);border-radius:8px;padding:14px 16px;display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
-  .field{display:flex;flex-direction:column;gap:5px}
-  .field label{font-size:11px;color:var(--muted);font-weight:600}
-  .field select{border:1px solid var(--border);border-radius:5px;padding:7px 9px;font-size:13px;min-width:170px;background:#fff}
-  .field select[multiple]{height:92px;min-width:260px}
-  button{border:1px solid var(--border);background:#fff;border-radius:5px;padding:8px 14px;cursor:pointer;font-size:12px}
-  button:hover{background:var(--primary-light);border-color:var(--primary)}
-  button.primary{background:var(--primary);color:#fff;border-color:var(--primary);font-weight:600}
-  button.primary:hover{background:#1d4ed8}
-  .hint{font-size:11px;color:var(--muted);margin:8px 2px 0}
-  .summary{margin:14px 0 0;background:#fff;border:1px solid var(--border);border-left:4px solid var(--primary);border-radius:6px;padding:10px 14px;font-size:12px;display:none}
-  .summary b{color:var(--primary)}
-  .table-box{margin-top:12px;background:#fff;border:1px solid var(--border);border-radius:8px;overflow:hidden;display:none}
-  table{border-collapse:collapse;width:100%;font-size:12px}
-  th,td{border-bottom:1px solid var(--border);border-right:1px solid var(--border);padding:9px 11px;text-align:left;vertical-align:top}
-  th{background:var(--header);font-weight:600;color:var(--muted);font-size:11px}
-  th.c1{width:32%} th.c2{width:16%} th.c3{width:14%}
-  tbody tr:hover{background:#f8fafc}
-  .cat-tag{display:inline-block;font-size:10px;padding:2px 7px;border-radius:3px;color:#fff;white-space:nowrap}
-  .val{font-weight:600;font-size:12px;word-break:break-word}
-  .variants{font-size:10px;color:var(--muted);margin-top:3px}
-  .chips{display:flex;flex-wrap:wrap;gap:5px}
-  .chip{display:inline-flex;gap:4px;align-items:center;background:var(--primary-light);border:1px solid #bfdbfe;color:#1e40af;border-radius:4px;padding:3px 7px;font-size:11px}
-  .chip .inst{font-size:9px;padding:0 3px;border-radius:2px;background:#dbeafe}
-  .chip.ersuo{background:#fdf4ff;border-color:#f5d0fe;color:#86198f}
-  .chip.ersuo .inst{background:#fae8ff}
-  .empty{padding:36px;text-align:center;color:var(--muted);background:#fff;border:1px solid var(--border);border-radius:8px;margin-top:12px}
-  .group-none{opacity:.75}
-  .count-pill{display:inline-block;background:#f1f5f9;border-radius:10px;padding:1px 7px;font-size:10px;color:var(--muted);margin-left:6px}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei",sans-serif}
+  header{background:#111827;color:#fff;padding:11px 18px;display:flex;align-items:center;gap:12px}
+  header h1{font-size:15px;margin:0;font-weight:600;letter-spacing:.3px}
+  header .sub{font-size:11px;color:#9ca3af}
+  .wrap{max-width:1280px;margin:0 auto;padding:16px}
+  .toolbar{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px 16px;display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+  .field{display:flex;flex-direction:column;gap:5px;min-width:210px}
+  .field > label{font-size:12px;color:var(--muted);font-weight:600}
+  select,button{font:inherit}
+  select{height:32px;border:1px solid var(--line);border-radius:6px;padding:0 9px;background:#fff;color:var(--text)}
+  .dd{position:relative}
+  .dd-btn{height:32px;border:1px solid var(--line);border-radius:6px;background:#fff;padding:0 10px;cursor:pointer;text-align:left;min-width:230px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .dd-btn:hover{border-color:var(--accent)}
+  .dd-btn .caret{color:var(--muted);font-size:10px}
+  .dd-panel{display:none;position:absolute;z-index:20;top:36px;left:0;width:340px;max-height:330px;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.12);padding:8px}
+  .dd.open .dd-panel{display:block}
+  .dd-tools{display:flex;gap:8px;padding:2px 4px 8px;border-bottom:1px solid var(--line);margin-bottom:6px}
+  .dd-tools button{border:1px solid var(--line);background:#fff;border-radius:5px;padding:3px 9px;cursor:pointer;font-size:12px}
+  .dd-tools button:hover{background:var(--accent-soft);border-color:var(--accent)}
+  .dd-search{width:100%;height:28px;border:1px solid var(--line);border-radius:5px;padding:0 8px;margin-bottom:6px}
+  .opt{display:flex;align-items:center;gap:7px;padding:4px 6px;border-radius:4px;cursor:pointer}
+  .opt:hover{background:var(--accent-soft)}
+  .opt input{margin:0}
+  .opt .code{font-weight:600;min-width:78px}
+  .opt .tag{font-size:11px;color:var(--muted)}
+  .grp{font-size:11px;color:var(--muted);font-weight:700;padding:7px 6px 3px;background:#fafbfc;position:sticky;top:0}
+  .actions{display:flex;gap:8px;align-items:flex-end;padding-bottom:0}
+  .btn{border:1px solid var(--accent);background:var(--accent);color:#fff;border-radius:6px;padding:7px 18px;cursor:pointer;font-weight:600}
+  .btn:hover{filter:brightness(.95)}
+  .btn.ghost{background:#fff;color:var(--text);border-color:var(--line)}
+  .chk{display:flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);white-space:nowrap;height:32px}
+  .stat{display:flex;gap:16px;margin:12px 2px 8px;font-size:12px;color:var(--muted)}
+  .stat b{color:var(--text)}
+  .stat .d{color:var(--diff)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:auto}
+  table{border-collapse:collapse;width:100%;min-width:640px}
+  th,td{border:1px solid var(--line);padding:6px 9px;vertical-align:top;text-align:left}
+  thead th{background:var(--head);font-weight:600;position:sticky;top:0;z-index:2;white-space:nowrap}
+  thead th.label{width:130px;min-width:130px}
+  tbody th{background:#fafbfc;font-weight:600;width:130px;min-width:130px;white-space:nowrap;color:#374151}
+  .sec{font-size:10px;color:var(--muted);display:block;font-weight:400}
+  td.txt{white-space:pre-wrap;word-break:break-word;line-height:1.5}
+  tr.diff td.txt{background:var(--diff-bg)}
+  tr.same td.txt{background:var(--same-bg)}
+  td.missing{color:#9ca3af;font-style:italic;background:#fafafa}
+  .who{display:block;font-size:10px;color:var(--muted);margin-top:3px;font-style:normal}
+  .empty{padding:40px;text-align:center;color:var(--muted)}
+  .err{background:var(--diff-bg);color:var(--diff);padding:10px 14px;border-radius:6px;margin:10px 0}
+  .loading{color:var(--muted);padding:20px;text-align:center}
 </style>
 </head>
 <body>
 <header>
-  <h1>SOP 参数异同点对比</h1>
-  <span>相同参数合并为一行 · 不同参数各占一行 · 全部项目（含无/不涉及）均列出</span>
+  <h1>SOP 正文逐段对比</h1>
+  <span class="sub">以 SOP 正文内容为比对依据 · 方法编号不参与比较</span>
 </header>
-
 <div class="wrap">
-  <div class="controls">
+  <div class="toolbar">
     <div class="field">
-      <label>① 检项（单选）</label>
-      <select id="itemSelect"></select>
+      <label>检项（单选）</label>
+      <select id="item"></select>
     </div>
     <div class="field">
-      <label>② 对比项目（多选：Ctrl/Shift 可多选）</label>
-      <select id="projectSelect" multiple></select>
-    </div>
-    <div class="field" style="gap:6px">
-      <label>&nbsp;</label>
-      <div style="display:flex;gap:6px">
-        <button onclick="selectAll()">全选</button>
-        <button onclick="clearAll()">清空</button>
-        <button class="primary" onclick="runGroup()">对比</button>
+      <label>对比项目（多选）</label>
+      <div class="dd" id="projDD">
+        <button class="dd-btn" id="projBtn" type="button"><span id="projLabel">选择项目…</span><span class="caret">▼</span></button>
+        <div class="dd-panel">
+          <input id="projSearch" class="dd-search" placeholder="搜索项目号 / 所属">
+          <div class="dd-tools">
+            <button type="button" data-act="all">全选</button>
+            <button type="button" data-act="none">清空</button>
+            <button type="button" data-act="vis">全选当前筛选</button>
+          </div>
+          <div id="projOpts"></div>
+        </div>
       </div>
     </div>
+    <div class="actions">
+      <button class="btn" id="run">开始对比</button>
+      <button class="btn ghost" id="reset">重置</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="onlyDiff"> 仅看差异行</label>
   </div>
-  <p class="hint">提示：项目按「一所 / 二所」分组列出，共 127 个；可先清空再按需选择。检项切换后重新点击「对比」。</p>
 
-  <div class="summary" id="summary"></div>
-  <div class="table-box" id="tableBox"></div>
-  <div class="empty" id="empty">请选择一个检项及至少一个项目，然后点击「对比」</div>
+  <div id="msg"></div>
+  <div class="stat" id="stat" style="display:none"></div>
+  <div class="panel" id="result"><div class="empty">选择检项与项目后点击「开始对比」</div></div>
 </div>
 
 <script>
-let META={institutes:[],items:[],categories:[]};
-let colorMap={};
+const $ = s => document.querySelector(s);
+let META = null;
+const selected = new Set();
 
-async function init(){
-  META=await (await fetch('/api/meta')).json();
-  META.categories.forEach(c=>colorMap[c.key]=c.color);
-  const sel=document.getElementById('itemSelect');
-  META.items.forEach(it=>{
-    const o=document.createElement('option');o.value=it.id;o.textContent=it.canonical_name;sel.appendChild(o);
-  });
-  await loadProjects();
-}
-
-async function loadProjects(){
-  const data=await (await fetch('/api/projects')).json();
-  const sel=document.getElementById('projectSelect');
-  const groups={};
-  data.projects.forEach(p=>{(groups[p.institute_name]=groups[p.institute_name]||[]).push(p)});
-  Object.keys(groups).sort().forEach(name=>{
-    const og=document.createElement('optgroup');og.label=name;
-    groups[name].forEach(p=>{
-      const o=document.createElement('option');o.value=p.id;
-      o.textContent=`${p.code}（${p.leader||'—'}）`;
-      og.appendChild(o);
+function init(){
+  fetch('/api/body/meta').then(r=>r.json()).then(d=>{
+    META = d;
+    const sel = $('#item');
+    sel.innerHTML = d.items.map(x=>`<option value="${x.name}">${x.name}（${x.project_count} 项目 / ${x.paragraph_count} 段）</option>`).join('');
+    const groups = {};
+    d.projects.forEach(p=>{ (groups[p.institute] ||= []).push(p); });
+    let html = '';
+    Object.keys(groups).sort().forEach(g=>{
+      html += `<div class="grp">${g} · ${groups[g].length} 项</div>`;
+      html += groups[g].map(p=>`<label class="opt" data-code="${p.code}" data-inst="${p.institute}">
+        <input type="checkbox" value="${p.code}"><span class="code">${p.code}</span>
+        <span class="tag">${p.doc_count} 份 · ${p.item_count} 检项</span></label>`).join('');
     });
-    sel.appendChild(og);
+    $('#projOpts').innerHTML = html;
+    bind();
+  }).catch(e=>$('#msg').innerHTML=`<div class="err">元数据加载失败：${e}</div>`);
+}
+
+function bind(){
+  $('#projBtn').onclick = e=>{ e.stopPropagation(); $('#projDD').classList.toggle('open'); };
+  document.addEventListener('click', e=>{
+    if(!$('#projDD').contains(e.target)) $('#projDD').classList.remove('open');
   });
-}
-
-function selectedIds(){return [...document.getElementById('projectSelect').selectedOptions].map(o=>+o.value)}
-function selectAll(){[...document.getElementById('projectSelect').options].forEach(o=>o.selected=true)}
-function clearAll(){[...document.getElementById('projectSelect').options].forEach(o=>o.selected=false)}
-
-async function runGroup(){
-  const itemId=document.getElementById('itemSelect').value;
-  const pids=selectedIds();
-  if(!itemId||!pids.length){alert('请选择检项和至少一个项目');return}
-  const payload={project_ids:pids,item_ids:[+itemId]};
-  const data=await (await fetch('/api/group',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)})).json();
-  if(data.error){alert(data.error);return}
-  render(data);
-}
-
-function render(data){
-  const summary=document.getElementById('summary');
-  const box=document.getElementById('tableBox');
-  const empty=document.getElementById('empty');
-  if(!data.groups.length){summary.style.display='none';box.style.display='none';empty.style.display='block';empty.textContent='所选项目在该检项下无数据';return}
-  empty.style.display='none';
-  summary.style.display='block';
-  summary.innerHTML=`检项 <b>${data.item.name}</b>　对比项目 <b>${data.stats.project_count}</b> 个　不同参数 <b>${data.stats.group_count}</b> 组`+
-    (data.stats.group_count>1?'　<span style="color:#b91c1c">存在差异</span>':'　<span style="color:#15803d">全部相同</span>');
-
-  let html='<table><thead><tr><th class="c1">参数（方法值）</th><th class="c2">类别</th><th class="c3">项目数</th><th>采用该参数的项目</th></tr></thead><tbody>';
-  data.groups.forEach(g=>{
-    const variants=g.raw_variants.length>1?`<div class="variants">原始表述：${g.raw_variants.join(' / ')}</div>`:'';
-    html+=`<tr class="${g.category==='none'?'group-none':''}">
-      <td><div class="val">${escapeHtml(g.display)}</div>${variants}</td>
-      <td><span class="cat-tag" style="background:${colorMap[g.category]||'#64748b'}">${g.category_label}</span></td>
-      <td>${g.projects.length}<span class="count-pill">${(g.projects.length/data.projects.length*100).toFixed(0)}%</span></td>
-      <td><div class="chips">`;
-    g.projects.forEach(p=>{
-      const cls=p.institute_name==='二所'?'ersuo':'';
-      html+=`<span class="chip ${cls}"><span class="inst">${p.institute_name}</span>${p.code}</span>`;
+  $('#projOpts').addEventListener('change', e=>{
+    if(e.target.type!=='checkbox') return;
+    const v=e.target.value;
+    e.target.checked ? selected.add(v) : selected.delete(v);
+    updateLabel();
+  });
+  $('#projSearch').oninput = e=>{
+    const q=e.target.value.trim().toLowerCase();
+    document.querySelectorAll('#projOpts .opt').forEach(o=>{
+      const show = !q || o.dataset.code.toLowerCase().includes(q) || o.dataset.inst.includes(q);
+      o.style.display = show?'flex':'none';
     });
-    html+='</div></td></tr>';
+  };
+  document.querySelectorAll('.dd-tools button').forEach(b=>b.onclick=()=>{
+    const act=b.dataset.act;
+    document.querySelectorAll('#projOpts .opt').forEach(o=>{
+      if(o.style.display==='none') return;
+      const cb=o.querySelector('input');
+      if(act==='all'){ cb.checked=true; selected.add(cb.value); }
+      else if(act==='none'){ cb.checked=false; selected.delete(cb.value); }
+    });
+    updateLabel();
+  });
+  $('#run').onclick = run;
+  $('#reset').onclick = ()=>{
+    selected.clear();
+    document.querySelectorAll('#projOpts input').forEach(c=>c.checked=false);
+    $('#onlyDiff').checked=false;
+    $('#result').innerHTML='<div class="empty">选择检项与项目后点击「开始对比」</div>';
+    $('#stat').style.display='none';
+    $('#msg').innerHTML='';
+    updateLabel();
+  };
+}
+
+function updateLabel(){
+  $('#projLabel').textContent = selected.size ? `已选 ${selected.size} 个项目` : '选择项目…';
+}
+
+function esc(s){ return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])); }
+
+function run(){
+  $('#msg').innerHTML='';
+  if(!selected.size){ $('#msg').innerHTML='<div class="err">请至少选择一个项目</div>'; return; }
+  $('#result').innerHTML='<div class="loading">正在比对正文…</div>';
+  const body={item:$('#item').value, projects:[...selected]};
+  fetch('/api/body/compare',{
+    method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)
+  }).then(r=>r.json()).then(d=>{
+    if(d.error){ $('#msg').innerHTML=`<div class="err">${esc(d.error)}</div>`; return; }
+    render(d);
+  }).catch(e=>$('#msg').innerHTML=`<div class="err">比对失败：${e}</div>`);
+}
+
+let CACHE=null;
+function render(d){
+  CACHE=d;
+  const onlyDiff=$('#onlyDiff').checked;
+  let rows=d.rows;
+  if(onlyDiff) rows=rows.filter(r=>!r.all_same);
+  $('#stat').style.display='flex';
+  $('#stat').innerHTML=`<span>检项 <b>${esc(d.item)}</b></span>
+    <span>段落行 <b>${d.rows.length}</b></span>
+    <span>相同 <b>${d.stats.same}</b></span>
+    <span class="d">差异 <b>${d.stats.diff}</b></span>
+    <span>项目 <b>${d.stats.project_count}</b></span>
+    ${onlyDiff?`<span>当前显示 <b>${rows.length}</b> 行差异</span>`:''}`;
+
+  if(!rows.length){ $('#result').innerHTML='<div class="empty">没有符合条件的段落行</div>'; return; }
+
+  const cols=d.projects.length;
+  let html='<table><thead><tr><th class="label">章节 / 段序</th>';
+  html+=d.projects.map(p=>`<th>${esc(p.code)}<span class="sec">${esc(p.institute)}</span></th>`).join('');
+  html+='</tr></thead><tbody>';
+
+  rows.forEach(r=>{
+    html+=`<tr class="${r.all_same?'same':'diff'}"><th>${esc(r.section)}<span class="sec">第 ${r.seq} 段</span></th>`;
+    r.cells.forEach(cell=>{
+      const span=cell.span;
+      let txt=esc(cell.text);
+      if(span>1 && !cell.missing){
+        txt+=`<span class="who">${cell.projects.map(esc).join(' · ')}</span>`;
+      }
+      html+=`<td class="txt ${cell.missing?'missing':''}" colspan="${span}">${txt}</td>`;
+    });
+    html+='</tr>';
   });
   html+='</tbody></table>';
-  box.innerHTML=html;
-  box.style.display='block';
+  $('#result').innerHTML=html;
 }
 
-function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+$('#onlyDiff').addEventListener('change',()=>{ if(CACHE) render(CACHE); });
 
 init();
 </script>

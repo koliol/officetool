@@ -272,6 +272,18 @@ function formatNumber(value) {
   return value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '')
 }
 
+/**
+ * 未声明精度的数值：原样输出，不做四舍五入。
+ *
+ * 记录是原始数据，纸面必须与录入一致。之前按数值大小"猜"小数位
+ * （≥1 取两位），会把 17.525 打成 17.52，等于在打印环节篡改数据。
+ * 只用 toPrecision 清理浮点运算噪声，不改变有效数字。
+ */
+function formatRawNumber(value) {
+  if (!Number.isFinite(value)) return String(value)
+  return String(Number(value.toPrecision(12)))
+}
+
 function display(row, column) {
   if (column.computation) return formatNumber(computedColumnValue(row, column))
 
@@ -280,11 +292,11 @@ function display(row, column) {
   if (column.type === 'checkbox') return value ? '☑' : '☐'
   if (column.type === 'number') {
     const n = value === '' ? '' : Number(value)
-    // 列上声明了 precision 就严格按小数位显示（与 SOP 一致）；未声明才用自适应
+    // 列上声明了 precision 就严格按该小数位显示（SOP 要求）；未声明则原样输出
     if (Number.isInteger(column.precision) && column.precision >= 0 && n !== '' && Number.isFinite(n)) {
       return n.toFixed(column.precision)
     }
-    return formatNumber(n)
+    return n === '' ? '' : formatRawNumber(n)
   }
   return value === undefined || value === null ? '' : String(value)
 }

@@ -23,13 +23,8 @@ import { useAuthStore, LEVELS } from '../auth'
  *   · 新建 / 删除检项、删除项目 —— 需要该项目下**所有**检项都有 Manage
  * 前端只知道可见的检项，所以这里是保守判断，真正的拦截在服务端。
  */
-const __t0 = typeof performance !== 'undefined' ? performance.now() : 0
 const store = useAppStore()
 const auth = useAuthStore()
-
-onMounted(() => {
-  console.log('[t] tree mounted', Math.round(performance.now() - __t0), 'projects', store.projects.length)
-})
 
 const canCreateProject = computed(() => !auth.authEnabled || auth.isSystemAdmin)
 

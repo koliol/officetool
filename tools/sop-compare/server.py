@@ -19,7 +19,22 @@ from urllib.parse import parse_qs, urlparse
 
 BASE = Path(__file__).resolve().parent
 DB = BASE / "data" / "sop.db"
+DB_BODY = BASE / "data" / "sop_content.db"
 WEB = BASE / "web"
+
+MISSING_TEXT = "无SOP正文"
+
+SECTION_ORDER = [
+    "检验目的和原理", "检验目的", "目的和原理", "原理", "适用范围", "试剂", "试剂及材料",
+    "仪器", "仪器、设备", "设备", "测定方法", "检测方法", "样品处理", "供试品处理",
+    "系统适用性", "结果计算", "合格标准", "质量标准", "判定标准", "注意事项",
+]
+
+
+def body_conn():
+    c = sqlite3.connect(DB_BODY)
+    c.row_factory = sqlite3.Row
+    return c
 
 CATEGORY_LABELS = {
     "platform": "平台方法",
@@ -260,6 +275,157 @@ def api_compare(c, payload):
     }
 
 
+def api_body_meta(c):
+    """Metadata for the body-text comparison view."""
+    items = [dict(r) for r in c.execute(
+        "SELECT name,sort_order,paragraph_count,project_count FROM items ORDER BY sort_order"
+    )]
+    projects = [dict(r) for r in c.execute(
+        """SELECT p.code,p.institute,p.doc_count,
+                  (SELECT COUNT(DISTINCT item) FROM paragraphs x WHERE x.project_code=p.code) AS item_count
+           FROM projects p ORDER BY p.institute,p.code"""
+    )]
+    return {"items": items, "projects": projects, "missing_text": MISSING_TEXT}
+
+
+def section_sort_key(section):
+    s = section or ""
+    for i, w in enumerate(SECTION_ORDER):
+        if s == w or s.startswith(w):
+            return (0, i, s)
+    return (1, 99, s)
+
+
+def api_body_compare(c, payload):
+    """Paragraph-level comparison for one item across selected projects.
+
+    Rows are aligned by (section, seq). Adjacent projects sharing identical
+    paragraph text are merged into one cell. Missing paragraphs are explicit.
+    Method codes are never used here -- only the paragraph text.
+    """
+    item = (payload.get("item") or "").strip()
+    codes = [str(x).strip().upper() for x in payload.get("projects", []) if str(x).strip()]
+    if not item or not codes:
+        return {"error": "item and projects are required"}
+
+    proj_rows = [dict(r) for r in c.execute(
+        "SELECT code,institute,doc_count FROM projects WHERE code IN (%s)" % ",".join("?" * len(codes)),
+        codes,
+    )]
+    pmap = {p["code"]: p for p in proj_rows}
+    projects = []
+    for code in codes:
+        p = pmap.get(code)
+        if not p:
+            p = {"code": code, "institute": "未知", "doc_count": 0}
+        projects.append(p)
+
+    ph = ",".join("?" * len(codes))
+    paras = c.execute(
+        f"""SELECT project_code,section,seq,row_key,text,is_heading
+            FROM paragraphs WHERE item=? AND project_code IN ({ph})""",
+        [item] + codes,
+    ).fetchall()
+
+    # cellmap contains exact text per (project, row_key); used for ordering too
+    per_project = {}
+    for r in paras:
+        per_project.setdefault(r["project_code"], set()).add(r["text"])
+    code_list = [p["code"] for p in projects]
+    if len(code_list) > 1:
+        def jaccard(a, b):
+            u = len(a | b)
+            return len(a & b) / u if u else 0.0
+        order = [code_list[0]]
+        rest = code_list[1:]
+        while rest:
+            nxt = max(rest, key=lambda x: max(jaccard(per_project.get(x, set()), per_project.get(y, set())) for y in order))
+            order.append(nxt)
+            rest.remove(nxt)
+        pmap2 = {p["code"]: p for p in projects}
+        projects = [pmap2[code] for code in order]
+
+    # (project, row_key) -> list of texts (a project may have several docs/sources)
+    cellmap = {}
+    sections = {}
+    for r in paras:
+        key = (r["project_code"], r["row_key"])
+        cellmap.setdefault(key, []).append(r["text"])
+        parts = r["row_key"].split("|", 1)
+        sec = parts[0]
+        sections[sec] = True
+
+    # order rows by section then seq; include only rows present in >=1 selected project
+    rowkeys = sorted(
+        {r["row_key"] for r in paras},
+        key=lambda k: (section_sort_key(k.split("|", 1)[0]), int(k.split("|", 1)[1])),
+    )
+
+    rows = []
+    for rk in rowkeys:
+        sec, seq_s = rk.split("|", 1)
+        seq = int(seq_s)
+        values = []
+        for p in projects:
+            texts = cellmap.get((p["code"], rk), [])
+            # deduplicate identical texts from multiple source docs for the same project
+            uniq = []
+            for t in texts:
+                if t not in uniq:
+                    uniq.append(t)
+            values.append(uniq)
+
+        # flatten to one displayed value per project; join rare multi-source variants
+        display = [" / ".join(v) if v else MISSING_TEXT for v in values]
+        present = [d for d in display if d != MISSING_TEXT]
+        # a row is "same" only when every project has the same value, including
+        # the case where all projects are uniformly missing.
+        if not present:
+            all_same = True
+        else:
+            all_same = len(set(present)) == 1 and len(present) == len(projects)
+
+        # merge adjacent projects with identical displayed text, in selection order
+        cells = []
+        i = 0
+        while i < len(projects):
+            j = i + 1
+            while j < len(projects) and display[j] == display[i]:
+                j += 1
+            members = projects[i:j]
+            cells.append({
+                "text": display[i],
+                "span": j - i,
+                "missing": display[i] == MISSING_TEXT,
+                "projects": [m["code"] for m in members],
+                "institutes": sorted({m["institute"] for m in members}),
+            })
+            i = j
+
+        rows.append({
+            "row_key": rk,
+            "section": sec,
+            "seq": seq,
+            "all_same": all_same,
+            "present_count": len(present),
+            "cells": cells,
+        })
+
+    same = sum(1 for r in rows if r["all_same"])
+    diff = len(rows) - same
+    return {
+        "item": item,
+        "projects": projects,
+        "rows": rows,
+        "stats": {
+            "row_count": len(rows),
+            "same": same,
+            "diff": diff,
+            "project_count": len(projects),
+        },
+    }
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, fmt, *args):
         pass  # keep console clean
@@ -294,6 +460,12 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(api_meta(c))
             elif u.path == "/api/projects":
                 self.send_json(api_projects(c, qs))
+            elif u.path == "/api/body/meta":
+                bc = body_conn()
+                try:
+                    self.send_json(api_body_meta(bc))
+                finally:
+                    bc.close()
             elif u.path in ("/", "/index.html"):
                 self.send_html("index.html")
             else:
@@ -303,7 +475,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         u = urlparse(self.path)
-        if u.path not in ("/api/compare", "/api/group"):
+        if u.path not in ("/api/compare", "/api/group", "/api/body/compare"):
             self.send_json({"error": "not found"}, 404)
             return
         length = int(self.headers.get("Content-Length", 0))
@@ -311,6 +483,13 @@ class Handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length).decode("utf-8"))
         except Exception as e:
             self.send_json({"error": f"invalid JSON: {e}"}, 400)
+            return
+        if u.path == "/api/body/compare":
+            bc = body_conn()
+            try:
+                self.send_json(api_body_compare(bc, payload))
+            finally:
+                bc.close()
             return
         c = conn()
         try:
@@ -326,8 +505,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     args = ap.parse_args()
-    if not DB.exists():
-        print(f"ERROR: database not found: {DB}", file=sys.stderr)
+    if not DB.exists() or not DB_BODY.exists():
+        print(f"ERROR: database not found: {DB} / {DB_BODY}", file=sys.stderr)
         sys.exit(1)
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"SOP comparison API + UI: http://127.0.0.1:{args.port}/")
