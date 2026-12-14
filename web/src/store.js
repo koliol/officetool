@@ -24,6 +24,12 @@ export const useAppStore = defineStore('app', {
      */
     dataVersion: 0,
     loading: false,
+    /**
+     * 记录列表缓存：返回工作台时先把上次结果画出来，再后台刷新。
+     * 公网单次请求几百毫秒，用户对"点回去先空白转圈"很敏感，
+     * 缓存命中时几乎没有等待感；数据仍以刷新结果为准。
+     */
+    recordListCache: { key: '', items: [], total: 0 },
   }),
 
   getters: {

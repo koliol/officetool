@@ -56,8 +56,27 @@ const currentCheckLabel = computed(() => {
   return check?.displayName || store.currentCheck
 })
 
-async function load() {
-  loading.value = true
+/** 当前筛选条件指纹：缓存与它比对，条件变了就不复用旧结果 */
+function listCacheKey() {
+  return JSON.stringify([
+    store.currentProject, store.currentCheck, filters.status, store.keyword, filters.page, filters.pageSize,
+  ])
+}
+
+async function load({ silent = false } = {}) {
+  const key = listCacheKey()
+  const cache = store.recordListCache
+  const hit = Boolean(cache && cache.key === key && Array.isArray(cache.items))
+
+  // 命中缓存：立刻出内容、不转圈；随后仍在后台刷新，保证数据不旧
+  if (hit) {
+    rows.value = cache.items
+    total.value = cache.total
+    loading.value = false
+  } else if (!silent) {
+    loading.value = true
+  }
+
   try {
     const result = await elnApi.records.list({
       project: store.currentProject || undefined,
@@ -70,8 +89,10 @@ async function load() {
 
     rows.value = result.items
     total.value = result.total
+    store.recordListCache = { key, items: result.items, total: result.total }
   } catch (error) {
-    ElMessageError(error)
+    // 有缓存就保持旧内容，不打断；没有才提示
+    if (!hit) ElMessageError(error)
   } finally {
     loading.value = false
   }
