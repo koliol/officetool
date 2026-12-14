@@ -278,7 +278,14 @@ function display(row, column) {
   const value = row?.[column.key]
 
   if (column.type === 'checkbox') return value ? '☑' : '☐'
-  if (column.type === 'number') return formatNumber(value === '' ? '' : Number(value))
+  if (column.type === 'number') {
+    const n = value === '' ? '' : Number(value)
+    // 列上声明了 precision 就严格按小数位显示（与 SOP 一致）；未声明才用自适应
+    if (Number.isInteger(column.precision) && column.precision >= 0 && n !== '' && Number.isFinite(n)) {
+      return n.toFixed(column.precision)
+    }
+    return formatNumber(n)
+  }
   return value === undefined || value === null ? '' : String(value)
 }
 
@@ -551,7 +558,7 @@ defineExpose({ applyGrid, parseTsv })
                 v-if="column.type === 'number'"
                 :model-value="row[column.key] === '' || row[column.key] === undefined ? undefined : Number(row[column.key])"
                 :disabled="disabled"
-                :precision="column.precision || undefined"
+                :precision="Number.isInteger(column.precision) && column.precision >= 0 ? column.precision : undefined"
                 :controls="false"
                 class="ft-input"
                 @update:model-value="(v) => setCell(rowIndex, column.key, v === undefined ? '' : v)"

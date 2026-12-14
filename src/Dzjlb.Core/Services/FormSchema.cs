@@ -626,7 +626,8 @@ public static partial class FormSchema
             type,
             options,
             ReadString(element, "unit"),
-            ReadInt(element, "precision"),
+            // -1 表示"未声明"：显示时按原样/自适应；声明了就严格按该小数位显示（SOP 要求）
+            ReadInt(element, "precision", -1),
             ReadString(element, "group"),
             computation);
     }
