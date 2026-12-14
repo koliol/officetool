@@ -334,6 +334,18 @@ public sealed class FormRecordService(
 
             if (type == "table")
             {
+                // 表格行不按 key 存单值；若模板给了 defaultRows（如固定洗脱梯度），整表预填
+                if (field.TryGetProperty("key", out var tKey) && tKey.ValueKind == JsonValueKind.String &&
+                    field.TryGetProperty("defaultRows", out var defRows) &&
+                    defRows.ValueKind == JsonValueKind.Array)
+                {
+                    var tk = tKey.GetString();
+                    if (!string.IsNullOrWhiteSpace(tk) && !data.ContainsKey(tk))
+                    {
+                        data[tk] = defRows.Clone();
+                    }
+                }
+
                 continue;
             }
 
@@ -357,7 +369,7 @@ public sealed class FormRecordService(
                     JsonValueKind.Number => def.GetDouble(),
                     JsonValueKind.True => true,
                     JsonValueKind.False => false,
-                    _ => def.GetRawText(),
+                    _ => def.Clone(),   // 数组/对象（如多选默认值）原样带走
                 };
             }
         }
