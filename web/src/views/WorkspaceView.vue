@@ -20,6 +20,8 @@ import ProjectTree from '../components/ProjectTree.vue'
 const store = useAppStore()
 
 const rows = ref([])
+// 仅在 #/?debug=1 时用于定位首屏与返回时的耗时，不影响正常使用
+const mountAt = typeof performance !== 'undefined' ? performance.now() : 0
 const total = ref(0)
 const loading = ref(false)
 
@@ -95,6 +97,10 @@ async function load({ silent = false } = {}) {
     if (!hit) ElMessageError(error)
   } finally {
     loading.value = false
+
+    if (window.location.hash.includes('debug=1')) {
+      document.title = `实验记录 ${hit ? 'cache' : 'net'} ${Math.round(performance.now() - mountAt)}ms`
+    }
   }
 }
 
