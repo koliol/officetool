@@ -6,6 +6,7 @@ import { ElMessage } from '../ui/message'
 import { current, navigate } from '../router'
 import { elnApi, entityTrashApi, importSampleApi } from '../api'
 import { useAppStore } from '../store'
+import { useAuthStore } from '../auth'
 import { pushNotice } from '../ui/notices'
 import { formatTime } from '../ui/format'
 import ProjectTree from '../components/ProjectTree.vue'
@@ -18,6 +19,7 @@ import ProjectTree from '../components/ProjectTree.vue'
  * 所以模板库单独成页，不再和工作区搅在一起。
  */
 const store = useAppStore()
+const auth = useAuthStore()
 
 const rows = ref([])
 // 仅在 #/?debug=1 时用于定位首屏与返回时的耗时，不影响正常使用
@@ -240,9 +242,18 @@ function openRecord(row) {
   navigate('/record', { query: { id: row.id } })
 }
 
+// 工作台常驻（v-show），登录页也会挂载：未登录时不要发请求，
+// 否则会弹一串 401 提示；登录完成后再拉。
 onMounted(() => {
-  load()
+  if (auth.authenticated) load()
 })
+
+watch(
+  () => auth.authenticated,
+  (ok) => {
+    if (ok) load()
+  },
+)
 
 watch(
   () => [store.currentProject, store.currentCheck],
