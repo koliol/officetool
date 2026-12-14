@@ -7,6 +7,7 @@ import { pushNotice } from './ui/notices'
 import LoginView from './views/LoginView.vue'
 import ForbiddenView from './views/ForbiddenView.vue'
 import WorkspaceView from './views/WorkspaceView.vue'
+import DebugTiming from './components/DebugTiming.vue'
 import RecordPrintView from './views/RecordPrintView.vue'
 import RecordView from './views/RecordView.vue'
 import TemplatesView from './views/TemplatesView.vue'
@@ -338,10 +339,9 @@ watch(
 
     <div class="app-body">
       <div class="app-view">
-        <!-- 工作台常驻：返回时直接显示上次内容，避免重建与重复等待 -->
-        <WorkspaceView v-show="view === '/'" />
+        <WorkspaceView v-if="view === '/'" />
 
-        <RecordView v-if="view === '/record'" />
+        <RecordView v-else-if="view === '/record'" />
 
         <TemplatesView v-else-if="view === '/templates'" />
 
@@ -388,6 +388,9 @@ watch(
     <NoticeStack />
 
     <ChangePasswordDialog v-model:visible="passwordDialog" :forced="auth.mustChangePassword" />
+
+    <!-- 仅 #/?debug=1 时出现：导航耗时读数 -->
+    <DebugTiming />
   </div>
 </template>
 
