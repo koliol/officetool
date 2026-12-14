@@ -21,6 +21,21 @@ const error = ref('')
 const schema = computed(() => record.value?.schema ?? { sections: [] })
 const data = computed(() => record.value?.data ?? {})
 
+// 记录级文字覆盖与自定义段落（记录是模板副本，允许改字、加段落）
+const contentOverrides = computed(() => data.value?.__content ?? {})
+const extraTexts = computed(() => data.value?.__extra ?? {})
+
+function displayField(field) {
+  if (field?.type !== 'mixed') return field
+  const override = contentOverrides.value[field.key]
+  return override === undefined ? field : { ...field, content: override }
+}
+
+function sectionExtra(section) {
+  const list = extraTexts.value?.[section.key]
+  return Array.isArray(list) ? list.filter((p) => String(p?.text ?? '').trim().length > 0) : []
+}
+
 const statusText = computed(() => {
   switch (record.value?.status) {
     case 'Draft':
@@ -158,7 +173,7 @@ onMounted(load)
         <h2 class="section-title">{{ section.title }}</h2>
 
         <div class="section-body">
-          <template v-for="field in section.fields" :key="field.key">
+          <template v-for="field in (section.fields ?? []).map(displayField)" :key="field.key">
             <!-- 表格：整块占满，保留两级表头与固定行；结果表上下留一行裁剪距离 -->
             <div v-if="field.type === 'table'" class="print-field is-block is-table">
               <p class="field-label">{{ field.label }}</p>
@@ -219,6 +234,11 @@ onMounted(load)
               </span>
             </div>
           </template>
+
+          <!-- 记录里追加的说明段落 -->
+          <div v-for="(para, i) in sectionExtra(section)" :key="'x' + i" class="print-field is-block print-extra">
+            <p class="mixed-text">{{ para.text }}</p>
+          </div>
         </div>
       </section>
 
@@ -339,6 +359,11 @@ onMounted(load)
 /* 结果表上下留一行裁剪距离：沿空白处剪下即可单独归档/粘贴 */
 .print-field.is-table {
   margin: 22px 0;
+}
+
+/* 记录追加的段落：贴正文排版，不加额外框线 */
+.print-extra {
+  margin: 6px 0;
 }
 
 .field-label {
