@@ -197,7 +197,8 @@ onMounted(load)
               </p>
             </div>
 
-            <!-- 多行文本：整块 -->
+            <!-- 多行文本：整块。printHidden=true 的（SOP 正文）不出现在纸面 -->
+            <div v-else-if="field.type === 'textarea' && field.printHidden === true" />
             <div v-else-if="field.type === 'textarea'" class="print-field is-block">
               <p class="field-label">{{ field.label }}</p>
               <p class="field-multiline">{{ displayScalar(field, valueOf(field.key)) || '　' }}</p>

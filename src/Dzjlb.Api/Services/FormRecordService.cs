@@ -223,6 +223,11 @@ public sealed class FormRecordService(
         var now = DateTime.Now;
         var title = string.IsNullOrWhiteSpace(request.Title) ? template.Name : request.Title.Trim();
 
+        // 模板 schema 里字段可带 default：新建记录时先按默认值预填，
+        // 分析员在此基础上改实测值即可，不必从空白开始手打。
+        var schemaJson = RecordModuleFilter.Apply(template.SchemaJson, request.EnabledModules);
+        var seededData = SeedDefaults(schemaJson);
+
         // 记录号在并发下可能撞车，交给唯一索引兜底并重试
         for (var attempt = 0; attempt < 5; attempt++)
         {
@@ -232,14 +237,14 @@ public sealed class FormRecordService(
                 TemplateCode = template.Code,
                 TemplateName = template.Name,
                 TemplateVersion = template.Version,
-                TemplateSchemaJson = RecordModuleFilter.Apply(template.SchemaJson, request.EnabledModules),
+                TemplateSchemaJson = schemaJson,
                 EnabledModulesJson = JsonSerializer.Serialize(request.EnabledModules ?? []),
                 ProjectId = project.Id,
                 CheckId = check.Id,
                 RecordNo = await NextRecordNoAsync(project.Name, check.Name, ct),
                 Title = title,
                 Status = RecordStatus.Draft,
-                DataJson = "{}",
+                DataJson = seededData,
                 CreatedBy = actor,
                 UpdatedBy = actor,
                 CreatedAt = now,
@@ -265,6 +270,97 @@ public sealed class FormRecordService(
         }
 
         throw new ConflictException("生成记录号连续冲突，请稍后重试。");
+    }
+
+    /// <summary>
+    /// 从模板 schema 收集字段默认值，生成记录初始数据。
+    ///
+    /// 为什么不在前端预填：打印、导出、修订快照都以服务端的 data 为准，
+    /// 只在界面上写默认值而不落库，会与"记录里到底存了什么"不一致。
+    /// 这里一次写入，后续所有读取路径都自然拿到同样的初值。
+    ///
+    /// 递归范围：分区的普通字段 + 混合块的内嵌控件 + 分组容器的子字段。
+    /// 表格行数据不预填（行数由分析员按样品数决定）。
+    /// </summary>
+    private static string SeedDefaults(string schemaJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(schemaJson);
+
+            if (!document.RootElement.TryGetProperty("sections", out var sections) ||
+                sections.ValueKind != JsonValueKind.Array)
+            {
+                return "{}";
+            }
+
+            var data = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var section in sections.EnumerateArray())
+            {
+                if (section.TryGetProperty("fields", out var fields) && fields.ValueKind == JsonValueKind.Array)
+                {
+                    CollectDefaults(fields, data);
+                }
+            }
+
+            return data.Count == 0 ? "{}" : JsonSerializer.Serialize(data);
+        }
+        catch (JsonException)
+        {
+            // schema 坏了在模板保存时就会被拦下；这里再坏也不能让新建记录 500
+            return "{}";
+        }
+    }
+
+    private static void CollectDefaults(JsonElement fields, Dictionary<string, object?> data)
+    {
+        foreach (var field in fields.EnumerateArray())
+        {
+            var type = field.TryGetProperty("type", out var t) && t.ValueKind == JsonValueKind.String
+                ? t.GetString()
+                : null;
+
+            // 混合块：数据挂在子控件的键上，块本身不存值
+            if (type == "mixed" || type == "group")
+            {
+                if (field.TryGetProperty("fields", out var children) && children.ValueKind == JsonValueKind.Array)
+                {
+                    CollectDefaults(children, data);
+                }
+
+                continue;
+            }
+
+            if (type == "table")
+            {
+                continue;
+            }
+
+            if (!field.TryGetProperty("key", out var keyProp) || keyProp.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var key = keyProp.GetString();
+            if (string.IsNullOrWhiteSpace(key) || data.ContainsKey(key))
+            {
+                continue;
+            }
+
+            if (field.TryGetProperty("default", out var def) &&
+                def.ValueKind is not (JsonValueKind.Null or JsonValueKind.Undefined))
+            {
+                data[key] = def.ValueKind switch
+                {
+                    JsonValueKind.String => def.GetString(),
+                    JsonValueKind.Number => def.GetDouble(),
+                    JsonValueKind.True => true,
+                    JsonValueKind.False => false,
+                    _ => def.GetRawText(),
+                };
+            }
+        }
     }
 
     public async Task<FormRecordDto> SaveDraftAsync(
