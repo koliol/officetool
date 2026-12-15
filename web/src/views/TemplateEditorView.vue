@@ -4,6 +4,7 @@ import { ElMessage, ElMessageBox } from 'element-plus'
 import { current, navigate } from '../router'
 import { elnApi } from '../api'
 import { useAuthStore } from '../auth'
+import { useAppStore } from '../store'
 import FormRenderer from '../components/eln/FormRenderer.vue'
 
 /**
@@ -15,11 +16,40 @@ import FormRenderer from '../components/eln/FormRenderer.vue'
  * 模板结构一年改不了几次，可读性比炫技重要。
  */
 const auth = useAuthStore()
+const store = useAppStore()
 
 const templateId = computed(() => (current.query.id ? Number(current.query.id) : null))
 const isEdit = computed(() => templateId.value !== null)
 
-const meta = reactive({ code: '', name: '', category: '', description: '', isEnabled: true })
+const meta = reactive({
+  code: '', name: '', category: '', description: '', isEnabled: true,
+  scope: 'Platform', projectId: null, checkCode: '',
+})
+
+/** 归属项目选项 */
+const projectOptions = computed(() => (store.projects || []).map((p) => ({ value: p.id, label: p.displayName || p.name })))
+
+/** 检项选项：项目模板只列该项目检项；平台模板列全部检项的并集 */
+const checkOptions = computed(() => {
+  const seen = new Map()
+  const list = meta.scope === 'Project'
+    ? ((store.projects || []).find((p) => p.id === meta.projectId)?.checks || [])
+    : (store.projects || []).flatMap((p) => p.checks || [])
+  for (const c of list) {
+    if (c.name && !seen.has(c.name)) seen.set(c.name, c.displayName || c.name)
+  }
+  return [...seen.entries()].map(([value, label]) => ({ value, label: `${label}（${value}）` }))
+})
+
+// 切换为平台时清掉项目；切换项目时若当前检项不在项目里则清空
+watch(() => meta.scope, (v) => {
+  if (v !== 'Project') meta.projectId = null
+})
+watch(() => meta.projectId, () => {
+  if (meta.scope === 'Project' && meta.checkCode && !checkOptions.value.some((o) => o.value === meta.checkCode)) {
+    meta.checkCode = ''
+  }
+})
 const sections = ref([])
 const version = ref(1)
 const builtIn = ref(false)
@@ -82,6 +112,9 @@ async function load() {
     meta.category = template.category
     meta.description = template.description
     meta.isEnabled = template.isEnabled
+    meta.scope = template.scope || 'Platform'
+    meta.projectId = template.projectId ?? null
+    meta.checkCode = template.checkCode || ''
     version.value = template.version
     builtIn.value = template.isBuiltIn
     sections.value = JSON.parse(JSON.stringify(template.schema?.sections ?? []))
@@ -612,6 +645,9 @@ async function save() {
     description: meta.description.trim(),
     schema: { sections: sections.value },
     isEnabled: meta.isEnabled,
+    scope: meta.scope,
+    projectId: meta.scope === 'Project' ? meta.projectId : null,
+    checkCode: meta.checkCode,
   }
 
   saving.value = true
@@ -686,6 +722,22 @@ watch(templateId, load)
               </el-form-item>
               <el-form-item label="分类">
                 <el-input v-model="meta.category" placeholder="如 理化检验" />
+              </el-form-item>
+              <el-form-item label="归属">
+                <el-radio-group v-model="meta.scope" size="small">
+                  <el-radio-button value="Platform">平台</el-radio-button>
+                  <el-radio-button value="Project">项目</el-radio-button>
+                </el-radio-group>
+              </el-form-item>
+              <el-form-item v-if="meta.scope === 'Project'" label="项目" required>
+                <el-select v-model="meta.projectId" filterable placeholder="选择项目" class="w-full">
+                  <el-option v-for="p in projectOptions" :key="p.value" :label="p.label" :value="p.value" />
+                </el-select>
+              </el-form-item>
+              <el-form-item label="检项" required>
+                <el-select v-model="meta.checkCode" filterable placeholder="选择检项" class="w-full">
+                  <el-option v-for="c in checkOptions" :key="c.value" :label="c.label" :value="c.value" />
+                </el-select>
               </el-form-item>
               <el-form-item label="说明">
                 <el-input v-model="meta.description" type="textarea" :rows="2" />

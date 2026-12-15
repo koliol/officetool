@@ -50,6 +50,12 @@ public class FormTemplate
     /// <summary>Scope=Project 时的归属项目。</summary>
     public int? ProjectId { get; set; }
 
+    /// <summary>
+    /// 归属检项编码（如 INSOLUBLE / NGLYCAN / EXPRESSION），与 Checks.Name 对齐。
+    /// 模板库按「平台/项目 → 检项」分文件夹；新建记录只允许调用本项目本检项 + 平台本检项。
+    /// </summary>
+    public string CheckCode { get; set; } = string.Empty;
+
     /// <summary>随代码发布的内置模板（可停用、可复制后改，不建议删除）。</summary>
     public bool IsBuiltIn { get; set; }
 

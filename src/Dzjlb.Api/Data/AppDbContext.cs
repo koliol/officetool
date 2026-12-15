@@ -278,10 +278,12 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options) : DbCon
             entity.Property(x => x.Description).HasMaxLength(1000);
             entity.Property(x => x.SchemaJson).IsRequired();
             entity.Property(x => x.UpdatedBy).HasMaxLength(128);
+            entity.Property(x => x.CheckCode).HasMaxLength(64).HasDefaultValue("");
 
             // 模板编码是用户选择模板时唯一稳定的标识（名称会改、Id 会变）
             entity.HasIndex(x => x.Code).IsUnique();
             entity.HasIndex(x => new { x.IsEnabled, x.Category });
+            entity.HasIndex(x => new { x.Scope, x.ProjectId, x.CheckCode });
         });
 
         modelBuilder.Entity<FormRecord>(entity =>

@@ -31,6 +31,22 @@ const filters = reactive({ status: '', page: 1, pageSize: 20 })
 const createDialog = reactive({ visible: false, templateId: null, title: '', busy: false })
 const templates = ref([])
 
+/**
+ * 新建记录可选模板：严格限定「本项目 + 本检项」+「平台 + 本检项」。
+ * 其他项目、其他检项的模板不出现在下拉里；后端创建时还会再校验一次。
+ */
+const eligibleTemplates = computed(() => {
+  const project = (store.projects || []).find((p) => p.name === store.currentProject)
+  const check = store.currentCheck
+  if (!project || !check) return []
+  return templates.value.filter((t) => {
+    if (!t.isEnabled) return false
+    if (String(t.checkCode || '').toUpperCase() !== String(check).toUpperCase()) return false
+    if (t.scope === 'Project') return t.projectId === project.id
+    return t.scope === 'Platform'
+  })
+})
+
 const scopeEmpty = computed(() => !store.currentProject)
 const scopeNoCheck = computed(() => !store.currentCheck)
 
@@ -459,20 +475,27 @@ watch(
         <el-form-item label="模板" required>
           <el-select v-model="createDialog.templateId" placeholder="选择记录模板" class="w-full">
             <el-option
-              v-for="template in templates"
+              v-for="template in eligibleTemplates"
               :key="template.id"
-              :label="template.name"
+              :label="`${template.scope === 'Project' ? '本项目' : '平台'} · ${template.name}`"
               :value="template.id"
-              :disabled="!template.isEnabled"
             >
+              <el-tag size="small" effect="plain" :type="template.scope === 'Project' ? 'primary' : 'success'" class="tpl-tag">
+                {{ template.scope === 'Project' ? '本项目' : '平台' }}
+              </el-tag>
               <span>{{ template.name }}</span>
               <span class="option-meta">{{ template.category || '未分类' }} · {{ template.fieldCount }} 字段</span>
             </el-option>
           </el-select>
-          <p class="form-hint">
-            没有合适的模板？到
+          <p v-if="!eligibleTemplates.length" class="form-hint form-hint--warn">
+            当前检项（{{ store.currentCheck }}）下没有可用模板：只允许「本项目 / 平台」下该检项的模板。
+            请到
             <el-link type="primary" @click="navigate('/templates')">记录模板</el-link>
-            新建或复制一份。
+            对应文件夹建立。
+          </p>
+          <p v-else class="form-hint">
+            只显示 本项目·本检项（{{ eligibleTemplates.filter((t) => t.scope === 'Project').length }}）与
+            平台·本检项（{{ eligibleTemplates.filter((t) => t.scope !== 'Project').length }}）的模板。
           </p>
         </el-form-item>
 
@@ -624,5 +647,13 @@ watch(
   margin: 6px 0 0;
   font-size: 12px;
   color: var(--ot-text-faint);
+}
+
+.tpl-tag {
+  margin-right: 6px;
+}
+
+.form-hint--warn {
+  color: var(--ot-warning, #d97706);
 }
 </style>

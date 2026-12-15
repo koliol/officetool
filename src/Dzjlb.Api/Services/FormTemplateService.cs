@@ -38,7 +38,8 @@ public sealed partial class FormTemplateService(
         string? category,
         bool includeDisabled,
         CancellationToken ct = default,
-        int? projectId = null)
+        int? projectId = null,
+        string? checkCode = null)
     {
         var query = _db.FormTemplates.AsNoTracking();
 
@@ -47,6 +48,12 @@ public sealed partial class FormTemplateService(
         if (projectId is { } scoped)
         {
             query = query.Where(t => t.Scope == "Platform" || t.ProjectId == scoped);
+        }
+
+        if (!string.IsNullOrWhiteSpace(checkCode))
+        {
+            var cc = checkCode.Trim().ToUpperInvariant();
+            query = query.Where(t => t.CheckCode == cc);
         }
 
         if (!includeDisabled)
@@ -70,6 +77,14 @@ public sealed partial class FormTemplateService(
 
         var templates = await query.OrderBy(t => t.Category).ThenBy(t => t.Name).ToListAsync(ct);
 
+        // 项目名：模板库树形目录要显示「项目 → 检项」，一次查完避免逐行 N+1
+        var projectIds = templates.Where(t => t.ProjectId is > 0).Select(t => t.ProjectId!.Value).Distinct().ToList();
+        var projectNames = projectIds.Count == 0
+            ? new Dictionary<int, string>()
+            : await _db.Projects.AsNoTracking()
+                .Where(p => projectIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id, p => p.Name, ct);
+
         // 记录数一次查完：模板数量是几十量级，按模板逐个 count 会变成 N+1
         var recordCounts = await _db.FormRecords.AsNoTracking()
             .GroupBy(r => r.TemplateId)
@@ -88,7 +103,11 @@ public sealed partial class FormTemplateService(
             CountFields(t.SchemaJson),
             recordCounts.GetValueOrDefault(t.Id),
             t.UpdatedAt,
-            t.UpdatedBy))];
+            t.UpdatedBy,
+            t.Scope,
+            t.ProjectId,
+            t.CheckCode,
+            t.ProjectId is { } pid ? projectNames.GetValueOrDefault(pid) : null))];
     }
 
     public async Task<FormTemplateDto> GetAsync(int id, CancellationToken ct = default)
@@ -119,6 +138,7 @@ public sealed partial class FormTemplateService(
         }
 
         var now = DateTime.Now;
+        var ownership = await ResolveOwnershipAsync(request, null, ct);
 
         var template = new FormTemplate
         {
@@ -130,8 +150,9 @@ public sealed partial class FormTemplateService(
             SchemaJson = schemaJson,
             IsEnabled = request.IsEnabled ?? true,
             IsBuiltIn = false,
-            Scope = NormalizeScope(request.Scope, request.ProjectId),
-            ProjectId = request.ProjectId,
+            Scope = ownership.Scope,
+            ProjectId = ownership.ProjectId,
+            CheckCode = ownership.CheckCode,
             CreatedAt = now,
             UpdatedAt = now,
             UpdatedBy = actor,
@@ -171,6 +192,7 @@ public sealed partial class FormTemplateService(
 
         var now = DateTime.Now;
         var existing = await _db.FormTemplates.FirstOrDefaultAsync(t => t.Code == code, ct);
+        var ownership = await ResolveOwnershipAsync(request, existing, ct);
 
         if (existing is null)
         {
@@ -184,8 +206,9 @@ public sealed partial class FormTemplateService(
                 SchemaJson = schemaJson,
                 IsEnabled = request.IsEnabled ?? true,
                 IsBuiltIn = false,
-                Scope = NormalizeScope(request.Scope, request.ProjectId),
-                ProjectId = request.ProjectId,
+                Scope = ownership.Scope,
+                ProjectId = ownership.ProjectId,
+                CheckCode = ownership.CheckCode,
                 CreatedAt = now,
                 UpdatedAt = now,
                 UpdatedBy = actor,
@@ -209,8 +232,9 @@ public sealed partial class FormTemplateService(
         existing.Category = request.Category?.Trim() ?? existing.Category;
         existing.Description = request.Description?.Trim() ?? existing.Description;
         existing.Version += 1;
-        existing.Scope = NormalizeScope(request.Scope, request.ProjectId, existing.Scope);
-        existing.ProjectId = request.ProjectId ?? existing.ProjectId;
+        existing.Scope = ownership.Scope;
+        existing.ProjectId = ownership.ProjectId;
+        existing.CheckCode = ownership.CheckCode;
         existing.UpdatedAt = now;
         existing.UpdatedBy = actor;
 
@@ -251,9 +275,14 @@ public sealed partial class FormTemplateService(
             JsonNode.Parse(template.SchemaJson),
             JsonNode.Parse(schemaJson));
 
+        var ownership = await ResolveOwnershipAsync(request, template, ct);
+
         template.Name = name;
         template.Category = request.Category?.Trim() ?? template.Category;
         template.Description = request.Description?.Trim() ?? template.Description;
+        template.Scope = ownership.Scope;
+        template.ProjectId = ownership.ProjectId;
+        template.CheckCode = ownership.CheckCode;
         template.UpdatedAt = DateTime.Now;
         template.UpdatedBy = actor;
 
@@ -324,6 +353,9 @@ public sealed partial class FormTemplateService(
             SchemaJson = source.SchemaJson,
             IsEnabled = true,
             IsBuiltIn = false,
+            Scope = source.Scope,
+            ProjectId = source.ProjectId,
+            CheckCode = source.CheckCode,
             CreatedAt = now,
             UpdatedAt = now,
             UpdatedBy = actor,
@@ -436,20 +468,66 @@ public sealed partial class FormTemplateService(
     }
 
     /// <summary>
-    /// 归属归一：只有 Platform / Project 两个值。
-    /// Scope=Project 却没给 ProjectId 时退回 Platform ——
-    /// 否则这条模板会落进「谁都查不到」的缝隙：团队以为建好了，实际全项目都看不见。
+    /// 归属归一 + 校验：Scope 只有 Platform / Project；模板必须挂到一个检项。
+    /// 项目模板必须指定真实项目；检项必须存在于项目（平台模板则要求该检项在任意项目存在）。
     /// </summary>
-    private static string NormalizeScope(string? scope, int? projectId, string? fallback = null)
+    private async Task<(string Scope, int? ProjectId, string CheckCode)> ResolveOwnershipAsync(
+        SaveFormTemplateRequest request,
+        FormTemplate? existing,
+        CancellationToken ct)
     {
-        var value = (scope ?? fallback ?? "Platform").Trim();
+        var scopeRaw = (request.Scope ?? existing?.Scope ?? "Platform").Trim();
 
-        if (!string.Equals(value, "Project", StringComparison.OrdinalIgnoreCase))
+        string scope;
+        int? projectId;
+
+        if (string.Equals(scopeRaw, "Project", StringComparison.OrdinalIgnoreCase))
         {
-            return "Platform";
+            var pid = request.ProjectId ?? existing?.ProjectId;
+            if (pid is not > 0)
+            {
+                throw new BadRequestException("归属为项目模板时必须选择项目。");
+            }
+
+            if (!await _db.Projects.AnyAsync(p => p.Id == pid, ct))
+            {
+                throw new BadRequestException($"归属项目不存在：{pid}");
+            }
+
+            scope = "Project";
+            projectId = pid;
+        }
+        else
+        {
+            scope = "Platform";
+            projectId = null;
         }
 
-        return projectId is > 0 ? "Project" : "Platform";
+        var checkCode = (request.CheckCode ?? existing?.CheckCode ?? string.Empty).Trim().ToUpperInvariant();
+
+        if (string.IsNullOrWhiteSpace(checkCode))
+        {
+            throw new BadRequestException("模板必须归属到一个检项（检项编码不能为空）。");
+        }
+
+        if (checkCode.Length > 64)
+        {
+            throw new BadRequestException("检项编码不能超过 64 字。");
+        }
+
+        var checkExists = scope == "Project"
+            ? await _db.Checks.AnyAsync(c => c.ProjectId == projectId && c.Name == checkCode, ct)
+            : await _db.Checks.AnyAsync(c => c.Name == checkCode, ct);
+
+        if (!checkExists)
+        {
+            throw new BadRequestException(
+                scope == "Project"
+                    ? $"项目下不存在检项：{checkCode}"
+                    : $"检项编码不存在：{checkCode}");
+        }
+
+        return (scope, projectId, checkCode);
     }
 
     private static FormTemplateDto ToDto(FormTemplate template)
@@ -479,6 +557,9 @@ public sealed partial class FormTemplateService(
             schema,
             template.CreatedAt,
             template.UpdatedAt,
-            template.UpdatedBy);
+            template.UpdatedBy,
+            template.Scope,
+            template.ProjectId,
+            template.CheckCode);
     }
 }

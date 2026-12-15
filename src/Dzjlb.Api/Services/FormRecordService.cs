@@ -219,6 +219,26 @@ public sealed class FormRecordService(
             throw new ConflictException($"模板「{template.Name}」已停用，不能用于新建记录。");
         }
 
+        // 只能调用「本项目 + 本检项」或「平台 + 本检项」的模板：
+        // 模板归属不匹配就拒绝，避免错模板悄悄流进记录（界面已过滤，这里兜底防绕过）。
+        if (template.Scope == "Project" && template.ProjectId != project.Id)
+        {
+            throw new BadRequestException(
+                $"模板「{template.Name}」属于其他项目，不能用于 {project.Name} 的记录。");
+        }
+
+        if (template.Scope is not ("Platform" or "Project"))
+        {
+            throw new BadRequestException($"模板「{template.Name}」归属不合法：{template.Scope}");
+        }
+
+        if (string.IsNullOrWhiteSpace(template.CheckCode) ||
+            !string.Equals(template.CheckCode, check.Name, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new BadRequestException(
+                $"模板「{template.Name}」归属检项（{template.CheckCode}）与当前检项（{check.Name}）不一致，不能用于新建记录。");
+        }
+
         var actor = _context.UserName;
         var now = DateTime.Now;
         var title = string.IsNullOrWhiteSpace(request.Title) ? template.Name : request.Title.Trim();

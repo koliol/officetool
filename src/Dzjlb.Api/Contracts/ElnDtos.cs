@@ -17,7 +17,11 @@ public sealed record FormTemplateListItemDto(
     int FieldCount,
     int RecordCount,
     DateTime UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    string Scope = "Platform",
+    int? ProjectId = null,
+    string CheckCode = "",
+    string? ProjectName = null);
 
 /// <summary>模板详情。schema 已解析成对象，前端不必再 JSON.parse 一次字符串。</summary>
 public sealed record FormTemplateDto(
@@ -32,7 +36,11 @@ public sealed record FormTemplateDto(
     JsonElement Schema,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    string Scope = "Platform",
+    int? ProjectId = null,
+    string CheckCode = "",
+    string? ProjectName = null);
 
 /// <summary>新建 / 更新模板。Code 仅在新建时有意义。</summary>
 public sealed record SaveFormTemplateRequest(
@@ -43,7 +51,8 @@ public sealed record SaveFormTemplateRequest(
     JsonElement Schema,
     bool? IsEnabled,
     string? Scope = null,
-    int? ProjectId = null);
+    int? ProjectId = null,
+    string? CheckCode = null);
 
 public sealed record CopyFormTemplateRequest(string? Code, string? Name);
 
