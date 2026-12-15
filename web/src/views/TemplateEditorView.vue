@@ -41,15 +41,21 @@ const checkOptions = computed(() => {
   return [...seen.entries()].map(([value, label]) => ({ value, label: `${label}（${value}）` }))
 })
 
-// 切换为平台时清掉项目；切换项目时若当前检项不在项目里则清空
-watch(() => meta.scope, (v) => {
-  if (v !== 'Project') meta.projectId = null
-})
-watch(() => meta.projectId, () => {
-  if (meta.scope === 'Project' && meta.checkCode && !checkOptions.value.some((o) => o.value === meta.checkCode)) {
+// 只在用户手动切换时清联动值：不能放 watch —— 模板详情与项目树加载存在竞态，
+// 项目树还没到时 watch 会把刚回填的检项判成"不存在"清掉（实测踩过）。
+function onScopeChange(value) {
+  if (value !== 'Project') {
+    meta.projectId = null
+  } else if (meta.checkCode && !checkOptions.value.some((o) => o.value === meta.checkCode)) {
     meta.checkCode = ''
   }
-})
+}
+
+function onProjectChange() {
+  if (meta.checkCode && !checkOptions.value.some((o) => o.value === meta.checkCode)) {
+    meta.checkCode = ''
+  }
+}
 const sections = ref([])
 const version = ref(1)
 const builtIn = ref(false)
@@ -724,13 +730,13 @@ watch(templateId, load)
                 <el-input v-model="meta.category" placeholder="如 理化检验" />
               </el-form-item>
               <el-form-item label="归属">
-                <el-radio-group v-model="meta.scope" size="small">
+                <el-radio-group v-model="meta.scope" size="small" @change="onScopeChange">
                   <el-radio-button value="Platform">平台</el-radio-button>
                   <el-radio-button value="Project">项目</el-radio-button>
                 </el-radio-group>
               </el-form-item>
               <el-form-item v-if="meta.scope === 'Project'" label="项目" required>
-                <el-select v-model="meta.projectId" filterable placeholder="选择项目" class="w-full">
+                <el-select v-model="meta.projectId" filterable placeholder="选择项目" class="w-full" @change="onProjectChange">
                   <el-option v-for="p in projectOptions" :key="p.value" :label="p.label" :value="p.value" />
                 </el-select>
               </el-form-item>
