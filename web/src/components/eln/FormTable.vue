@@ -557,7 +557,8 @@ defineExpose({ applyGrid, parseTsv })
             @paste="onPaste($event, rowIndex, columnIndex)"
           >
             <template v-if="print">
-              <span class="ft-value">{{ display(row, column) }}</span>
+              <!-- 列级 printBlank：录入照常保存，纸面留空手写（水检测等过程数值） -->
+              <span class="ft-value">{{ column.printBlank ? '' : display(row, column) }}</span>
             </template>
 
             <template v-else-if="column.computation">

@@ -629,7 +629,9 @@ public static partial class FormSchema
             // -1 表示"未声明"：显示时按原样/自适应；声明了就严格按该小数位显示（SOP 要求）
             ReadInt(element, "precision", -1),
             ReadString(element, "group"),
-            computation);
+            computation,
+            // 列级打印留空：录入可填可存，打印时该列单元格不输出（如水质监测数值，纸面手写）
+            ReadBool(element, "printBlank"));
     }
 
     /// <summary>解析计算列口径。引用的列是否存在，由表格层统一校验（那里才有完整列清单）。</summary>
@@ -853,7 +855,9 @@ public sealed record FormColumn(
     string Unit,
     int Precision,
     string Group = "",
-    ColumnComputation? Computation = null)
+    ColumnComputation? Computation = null,
+    // 打印时该列留空（录入照常保存，仅纸面不出数）——用于水检测等过程数值
+    bool PrintBlank = false)
 {
     /// <summary>由其他单元格算出来的列（如「表达量」），界面上只读。</summary>
     public bool IsComputed => Computation is not null;
