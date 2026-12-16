@@ -26,6 +26,34 @@ const emit = defineEmits(['update:modelValue'])
 
 const columns = computed(() => props.field.columns ?? [])
 
+/**
+ * 计算列口径来源：后端 schema 字段名是 computed（列级）。
+ * 兼容旧数据里可能出现的 computation 写法。
+ */
+function compOf(column) {
+  return column?.computed ?? column?.computation ?? null
+}
+
+/** 每 parallelSize 行为一个样品平行组（默认 1 = 不分组） */
+const parallelSize = computed(() => Math.max(1, Number(props.field.parallelSize) || 1))
+
+/** 组内纵向合并的列（如样品名、平均值、RSD） */
+const mergeColumns = computed(() => (Array.isArray(props.field.mergeColumns) ? props.field.mergeColumns : []))
+
+/** 合并列的 td 行合并信息：组首行返回 rowspan，其余行跳过渲染 */
+function spanInfo(rowIndex, column) {
+  const size = parallelSize.value
+  if (size <= 1 || !mergeColumns.value.includes(column.key)) {
+    return { show: true, span: 1 }
+  }
+
+  const groupStart = Math.floor(rowIndex / size) * size
+  if (rowIndex !== groupStart) return { show: false, span: 0 }
+
+  return { show: true, span: Math.min(size, Math.max(1, rows.value.length - groupStart)) }
+}
+
+
 /** 固定行标签（空数组 = 自由行表格，允许增删行） */
 const rowLabels = computed(() => {
   const labels = props.field.rowLabels ?? props.field.rows
@@ -61,6 +89,20 @@ function setCell(rowIndex, columnKey, value) {
   const next = rows.value.map((row) => ({ ...row }))
   if (!next[rowIndex]) next[rowIndex] = blankRow()
   next[rowIndex][columnKey] = value
+
+  // 合并列（样品名/平均值/RSD）只在组首行显示；改一次同步给同组其余平行行，
+  // 保证数据里每行都有样品名，导出/复制时不会丢组标识。
+  const size = parallelSize.value
+  if (size > 1 && mergeColumns.value.includes(columnKey)) {
+    const groupStart = Math.floor(rowIndex / size) * size
+    const groupEnd = Math.min(next.length, groupStart + size)
+    for (let i = groupStart; i < groupEnd; i++) {
+      if (i === rowIndex) continue
+      if (!next[i]) next[i] = blankRow()
+      next[i][columnKey] = value
+    }
+  }
+
   commit(next)
 }
 
@@ -285,12 +327,12 @@ function formatRawNumber(value) {
 }
 
 function display(row, column) {
-  if (column.computation) {
+  if (compOf(column)) {
+    const comp = compOf(column)
     const raw = computedColumnValue(row, column)
-    if (typeof raw === 'string' && raw.startsWith('DBG:')) return raw
     if (raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw))) return ''
-    const decimals = Number.isInteger(column.computation.decimals) && column.computation.decimals >= 0
-      ? column.computation.decimals
+    const decimals = Number.isInteger(comp.decimals) && comp.decimals >= 0
+      ? comp.decimals
       : -1
     if (decimals >= 0) return Number(raw).toFixed(decimals)
     return formatNumber(Number(raw))
@@ -318,7 +360,7 @@ function display(row, column) {
  * 任一必需输入为空就返回空 —— 空表示"算不出来"，与 0 是两件事。
  */
 function computedColumnValue(row, column, stack = []) {
-  const c = column.computation
+  const c = compOf(column)
   if (!c || !row) return ''
 
   const guard = Array.isArray(stack) ? stack : []
@@ -395,7 +437,7 @@ function applyComputedRounding(value, c) {
 function columnValueForFormula(row, key, stack) {
   const col = columns.value.find((x) => x.key === key)
   if (!col) return null
-  if (col.computation) {
+  if (compOf(col)) {
     const v = computedColumnValue(row, col, stack)
     return v === '' || v === null || v === undefined ? null : toNumber(v)
   }
@@ -426,7 +468,7 @@ function evalFormula(row, c, stack) {
     const raw = String(c.expr || '')
     const compact = raw.replace(/\s+/g, '')
     const tokens = raw.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/]/g) || []
-    if (!tokens.length || tokens.join('') !== compact) return 'DBG:token'
+    if (!tokens.length || tokens.join('') !== compact) return ''
 
     let pos = 0
     const peek = () => tokens[pos]
@@ -473,25 +515,35 @@ function evalFormula(row, c, stack) {
     }
 
     const value = expr()
-    if (pos !== tokens.length || !Number.isFinite(value)) return 'DBG:tail:' + pos + '/' + tokens.length + ':' + value
+    if (pos !== tokens.length || !Number.isFinite(value)) return ''
     return applyComputedRounding(value, c)
-  } catch (e) {
-    return 'DBG:' + (e && e.message ? e.message : String(e))
+  } catch {
+    return ''
   }
 }
 
 /** 按 groupBy 列分组，对被统计列（可为另一计算列）求平均或样本 RSD(%) */
 function groupStatValue(row, c, stack) {
-  const groupKey = String(row?.[c.groupBy] ?? '')
-  if (!groupKey) return ''
-
   const target = columns.value.find((x) => x.key === c.column)
   if (!target) return ''
 
+  let members = []
+
+  if (Number.isInteger(c.groupSize) && c.groupSize > 0) {
+    // 固定平行组：每 groupSize 行为一组（如每样品 3 平行）
+    const index = rows.value.indexOf(row)
+    if (index < 0) return ''
+    const start = Math.floor(index / c.groupSize) * c.groupSize
+    members = rows.value.slice(start, start + c.groupSize)
+  } else {
+    const groupKey = String(row?.[c.groupBy] ?? '')
+    if (!groupKey) return ''
+    members = rows.value.filter((r) => String(r?.[c.groupBy] ?? '') === groupKey)
+  }
+
   const values = []
-  for (const r of rows.value) {
-    if (String(r?.[c.groupBy] ?? '') !== groupKey) continue
-    const v = target.computation ? computedColumnValue(r, target, stack) : toNumber(r?.[c.column])
+  for (const r of members) {
+    const v = compOf(target) ? computedColumnValue(r, target, stack) : toNumber(r?.[c.column])
     const n = toNumber(v)
     if (n !== null) values.push(n)
   }
@@ -695,9 +747,10 @@ defineExpose({ applyGrid, parseTsv })
             {{ rowLabels[rowIndex] ?? '' }}
           </th>
 
+          <template v-for="(column, columnIndex) in columns" :key="column.key">
           <td
-            v-for="(column, columnIndex) in columns"
-            :key="column.key"
+            v-if="spanInfo(rowIndex, column).show"
+            :rowspan="spanInfo(rowIndex, column).span > 1 ? spanInfo(rowIndex, column).span : undefined"
             :class="{ 'is-number': column.type === 'number' }"
             @paste="onPaste($event, rowIndex, columnIndex)"
           >
@@ -706,7 +759,7 @@ defineExpose({ applyGrid, parseTsv })
               <span class="ft-value">{{ column.printBlank ? '' : display(row, column) }}</span>
             </template>
 
-            <template v-else-if="column.computation">
+            <template v-else-if="compOf(column)">
               <!-- 计算列：由其他单元格算出，界面上只读（空 = 输入不全，算不出来） -->
               <span class="ft-value">{{ display(row, column) }}</span>
             </template>
@@ -753,6 +806,7 @@ defineExpose({ applyGrid, parseTsv })
               />
             </template>
           </td>
+          </template>
 
           <td v-if="!print && !disabled && !fixed" class="ft-op">
             <el-button link type="danger" size="small" @click="removeRow(rowIndex)">删除</el-button>

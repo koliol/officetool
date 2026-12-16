@@ -257,6 +257,8 @@ public static partial class FormSchema
         var children = new List<FormField>();
         var rowLabels = new List<string>();
         var computedRows = new List<TableComputedRow>();
+        var parallelSize = 1;
+        var mergeColumns = new List<string>();
 
         // 下拉字段的选项可以写死，也可以声明「来自台账」（如仪器型号 / 编号）。
         // 后者是必须的：写死的话每添一台仪器就要改一遍所有模板，改漏的会静默沿用旧清单。
@@ -386,6 +388,25 @@ public static partial class FormSchema
                 // 允许分组不连续（中间插了无分组列），渲染时按连续段合并即可。
                 computedRows = ReadComputedRows(element, path, columnKeys, rowLabels, errors, ref failed);
 
+                // 平行样分组：每 parallelSize 行为一个样品组；mergeColumns 里的列在组内纵向合并
+                parallelSize = ReadInt(element, "parallelSize", 1);
+
+                if (parallelSize < 1 || parallelSize > 50)
+                {
+                    errors.Add($"{path}.parallelSize 必须是 1~50 的整数。");
+                    failed = true;
+                }
+
+                mergeColumns = ReadStringArray(element, "mergeColumns");
+
+                var badMergeColumns = mergeColumns.Where(k => !columnKeys.Contains(k)).ToList();
+
+                if (badMergeColumns.Count > 0)
+                {
+                    errors.Add($"{path}.mergeColumns 引用了不存在的列：{string.Join(" / ", badMergeColumns)}");
+                    failed = true;
+                }
+
                 // 计算列引用的列必须真实存在：引错列不会报错，只会在界面上显示一堆空白，
                 // 而"算不出来"和"还没填"看起来是一样的。
                 foreach (var column in columns.Where(c => c.Computation is not null))
@@ -426,7 +447,7 @@ public static partial class FormSchema
                             failed = true;
                         }
 
-                        if (!columnKeys.Contains(computation.GroupBy))
+                        if (computation.GroupSize <= 0 && !columnKeys.Contains(computation.GroupBy))
                         {
                             errors.Add($"{path}.{column.Key}.computed 分组列不存在：{computation.GroupBy}");
                             failed = true;
@@ -465,7 +486,9 @@ public static partial class FormSchema
             computedRows,
             ReadVisibility(element, path, errors),
             optionsFrom,
-            ReadBool(element, "printBlank"));
+            ReadBool(element, "printBlank"),
+            parallelSize,
+            mergeColumns);
     }
 
     /// <summary>解析显示条件（visibleWhen）。引用的字段是否存在，在表格之外不便校验，运行时按"取不到值=不显示"处理。</summary>
@@ -820,10 +843,18 @@ public static partial class FormSchema
         {
             var target = ReadString(computed, "column");
             var groupBy = ReadString(computed, "groupBy");
+            var groupSize = ReadInt(computed, "groupSize", 0);
 
-            if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(groupBy))
+            if (string.IsNullOrWhiteSpace(target) ||
+                (string.IsNullOrWhiteSpace(groupBy) && groupSize <= 0))
             {
-                errors.Add($"{computedPath}（{op}）必须提供 column（被统计列）与 groupBy（分组列）。");
+                errors.Add($"{computedPath}（{op}）必须提供 column，并给出 groupBy 或 groupSize 之一。");
+                return null;
+            }
+
+            if (groupSize < 0 || groupSize > 50)
+            {
+                errors.Add($"{computedPath}.groupSize 必须是 0（不用）或 1~50。");
                 return null;
             }
 
@@ -849,7 +880,7 @@ public static partial class FormSchema
             }
 
             return new ColumnComputation(
-                op, "", "", "", "", "", "", null, gRounding, gDecimals, null, "", target, groupBy);
+                op, "", "", "", "", "", "", null, gRounding, gDecimals, null, "", target, groupBy, groupSize);
         }
 
         if (op != "externalstandard")
@@ -984,7 +1015,9 @@ public sealed record FormField(
     IReadOnlyList<TableComputedRow>? ComputedRows = null,
     FieldVisibility? VisibleWhen = null,
     string OptionsFrom = "",
-    bool PrintBlank = false)
+    bool PrintBlank = false,
+    int ParallelSize = 1,
+    IReadOnlyList<string>? MergeColumns = null)
 {
     public bool IsTable => Type == "table";
 
@@ -1052,7 +1085,8 @@ public sealed record ColumnComputation(
     IReadOnlyDictionary<string, FormulaRef>? Variables = null,
     string Expression = "",
     string TargetColumn = "",
-    string GroupBy = "");
+    string GroupBy = "",
+    int GroupSize = 0);
 
 /// <summary>公式变量取值来源：Kind = column（本行某列）/ field（记录级字段）/ const（字面数字）。</summary>
 public sealed record FormulaRef(string Kind, string Value, string Extra = "");
