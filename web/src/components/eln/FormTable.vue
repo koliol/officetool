@@ -285,7 +285,15 @@ function formatRawNumber(value) {
 }
 
 function display(row, column) {
-  if (column.computation) return formatNumber(computedColumnValue(row, column))
+  if (column.computation) {
+    const raw = computedColumnValue(row, column)
+    if (raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw))) return ''
+    const decimals = Number.isInteger(column.computation.decimals) && column.computation.decimals >= 0
+      ? column.computation.decimals
+      : -1
+    if (decimals >= 0) return Number(raw).toFixed(decimals)
+    return formatNumber(Number(raw))
+  }
 
   const value = row?.[column.key]
 
@@ -308,9 +316,14 @@ function display(row, column) {
  * 参比行由模板配置的正则匹配（如 ^Rf）。参比浓度是记录级字段（混合块里的输入框）。
  * 任一必需输入为空就返回空 —— 空表示"算不出来"，与 0 是两件事。
  */
-function computedColumnValue(row, column) {
+function computedColumnValue(row, column, stack = []) {
   const c = column.computation
   if (!c || !row) return ''
+
+  const guard = Array.isArray(stack) ? stack : []
+  const myKey = column?.key
+  if (myKey && guard.includes(myKey)) return ''
+  const nextStack = myKey ? [...guard, myKey] : guard
 
   // 按行横向求和：一行一个样品时，合计 = 该行若干糖型列相加（缺值跳过，不当作 0）
   if (c.op === 'sumcolumns') {
@@ -329,6 +342,16 @@ function computedColumnValue(row, column) {
 
     const decimals = Number.isInteger(c.decimals) ? c.decimals : -1
     return roundValue(sum, c.rounding, decimals)
+  }
+
+  // 受限四则运算：变量 = 本行其他列 / 记录级字段 / 常量；缺值或除零返回空（算不出来 ≠ 0）
+  if (c.op === 'formula') {
+    return evalFormula(row, c, nextStack)
+  }
+
+  // 按分组列（如样品名）统计：同组多行共享平均值 / RSD(%)
+  if (c.op === 'groupavg' || c.op === 'grouprsd') {
+    return groupStatValue(row, c, nextStack)
   }
 
   const matcher = new RegExp(c.refMatch, 'i')
@@ -359,6 +382,127 @@ function computedColumnValue(row, column) {
   }
 
   return (area / refArea) * concentration * dilution * extinctionRatio
+}
+
+function applyComputedRounding(value, c) {
+  const decimals = Number.isInteger(c?.decimals) ? c.decimals : -1
+  const mode = c?.rounding || 'none'
+  if (mode && mode !== 'none' && decimals >= 0) return roundValue(value, mode, decimals)
+  return value
+}
+
+function columnValueForFormula(row, key, stack) {
+  const col = columns.value.find((x) => x.key === key)
+  if (!col) return null
+  if (col.computation) {
+    const v = computedColumnValue(row, col, stack)
+    return v === '' || v === null || v === undefined ? null : toNumber(v)
+  }
+  return toNumber(row?.[key])
+}
+
+function formulaVariable(row, name, c, stack) {
+  const def = c.vars?.[name]
+  if (!def) throw new Error('变量未定义')
+  if (def.column !== undefined) {
+    const v = columnValueForFormula(row, def.column, stack)
+    if (v === null) throw new Error('列缺值')
+    return v
+  }
+  if (def.field !== undefined) {
+    const v = toNumber(props.record?.[def.field])
+    if (v === null) throw new Error('字段缺值')
+    return v
+  }
+  const k = toNumber(def.const)
+  if (k === null) throw new Error('常量非法')
+  return k
+}
+
+/** 简易递归下降四则运算（不 eval，不函数调用）；任一变量缺值/除零 → 算不出（返回 ''） */
+function evalFormula(row, c, stack) {
+  try {
+    const raw = String(c.expr || '')
+    const compact = raw.replace(/\s+/g, '')
+    const tokens = raw.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/]/g) || []
+    if (!tokens.length || tokens.join('') !== compact) return ''
+
+    let pos = 0
+    const peek = () => tokens[pos]
+
+    function factor() {
+      const t = tokens[pos]
+      if (t === undefined) throw new Error('意外结束')
+      if (t === '+') { pos++; return factor() }
+      if (t === '-') { pos++; return -factor() }
+      if (t === '(') {
+        pos++
+        const v = expr()
+        if (tokens[pos] !== ')') throw new Error('括号不匹配')
+        pos++
+        return v
+      }
+      pos++
+      if (/^\d/.test(t)) return Number(t)
+      return formulaVariable(row, t, c, stack)
+    }
+
+    function term() {
+      let v = factor()
+      while (peek() === '*' || peek() === '/') {
+        const op = tokens[pos++]
+        const r = factor()
+        if (op === '*') v *= r
+        else {
+          if (r === 0) throw new Error('除零')
+          v /= r
+        }
+      }
+      return v
+    }
+
+    function expr() {
+      let v = term()
+      while (peek() === '+' || peek() === '-') {
+        const op = tokens[pos++]
+        const r = term()
+        v = op === '+' ? v + r : v - r
+      }
+      return v
+    }
+
+    const value = expr()
+    if (pos !== tokens.length || !Number.isFinite(value)) return ''
+    return applyComputedRounding(value, c)
+  } catch {
+    return ''
+  }
+}
+
+/** 按 groupBy 列分组，对被统计列（可为另一计算列）求平均或样本 RSD(%) */
+function groupStatValue(row, c, stack) {
+  const groupKey = String(row?.[c.groupBy] ?? '')
+  if (!groupKey) return ''
+
+  const target = columns.value.find((x) => x.key === c.column)
+  if (!target) return ''
+
+  const values = []
+  for (const r of rows.value) {
+    if (String(r?.[c.groupBy] ?? '') !== groupKey) continue
+    const v = target.computation ? computedColumnValue(r, target, stack) : toNumber(r?.[c.column])
+    const n = toNumber(v)
+    if (n !== null) values.push(n)
+  }
+
+  if (!values.length) return ''
+  const mean = values.reduce((a, b) => a + b, 0) / values.length
+
+  if (c.op === 'groupavg') return applyComputedRounding(mean, c)
+  if (values.length < 2 || mean === 0) return ''
+
+  const variance = values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / (values.length - 1)
+  return applyComputedRounding((Math.sqrt(variance) / Math.abs(mean)) * 100, c)
 }
 
 /** 空串/非数字都返回 null：Number('') === 0 会把"没填"当成 0 参与计算。 */

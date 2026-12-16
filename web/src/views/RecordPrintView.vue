@@ -177,7 +177,7 @@ onMounted(load)
             <!-- 表格：整块占满，保留两级表头与固定行；结果表上下留一行裁剪距离 -->
             <div v-if="field.type === 'table'" class="print-field is-block is-table">
               <p class="field-label">{{ field.label }}</p>
-              <FormTable :field="field" :model-value="valueOf(field.key)" print />
+              <FormTable :field="field" :model-value="valueOf(field.key)" :record="data" print />
             </div>
 
             <!-- 混合块：文字 + 句内值 -->

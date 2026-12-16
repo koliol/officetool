@@ -25,6 +25,9 @@ public static partial class FormSchema
     /// <summary>计算行支持的口径。前端渲染与打印也按这套实现。</summary>
     public static readonly string[] ComputedOperations = ["avg", "rsd", "sum", "min", "max", "sumrows"];
 
+    /// <summary>公式列允许的字符：数字/字母/下划线/运算符/括号/空白（校验期拦截注入与函数调用）。</summary>
+    private static readonly Regex FormulaChars = new(@"^[0-9A-Za-z_\.\s\+\-\*/\(\)]+$", RegexOptions.Compiled);
+
     /// <summary>
     /// 计算结果的修约口径。
     ///
@@ -400,6 +403,41 @@ public static partial class FormSchema
                         errors.Add($"{path}.{column.Key}.computed 引用了不存在的列：{string.Join(" / ", missing)}");
                         failed = true;
                     }
+
+                    if (computation.Op == "formula" && computation.Variables is not null)
+                    {
+                        var badCols = computation.Variables
+                            .Where(kv => kv.Value.Kind == "column" && !columnKeys.Contains(kv.Value.Value))
+                            .Select(kv => kv.Value.Value)
+                            .ToList();
+
+                        if (badCols.Count > 0)
+                        {
+                            errors.Add($"{path}.{column.Key}.computed 公式引用了不存在的列：{string.Join(" / ", badCols)}");
+                            failed = true;
+                        }
+                    }
+
+                    if (computation.Op is "groupavg" or "grouprsd")
+                    {
+                        if (!columnKeys.Contains(computation.TargetColumn))
+                        {
+                            errors.Add($"{path}.{column.Key}.computed 统计列不存在：{computation.TargetColumn}");
+                            failed = true;
+                        }
+
+                        if (!columnKeys.Contains(computation.GroupBy))
+                        {
+                            errors.Add($"{path}.{column.Key}.computed 分组列不存在：{computation.GroupBy}");
+                            failed = true;
+                        }
+
+                        if (string.Equals(computation.TargetColumn, column.Key, StringComparison.Ordinal))
+                        {
+                            errors.Add($"{path}.{column.Key}.computed 不能对自身做分组统计。");
+                            failed = true;
+                        }
+                    }
                 }
             }
         }
@@ -685,9 +723,138 @@ public static partial class FormSchema
                 sumColumns, sumRounding, ReadInt(computed, "decimals", -1));
         }
 
+        // 受限四则运算：变量只能引用本行其他列 / 记录级字段 / 字面常量，不提供 eval/函数
+        if (op == "formula")
+        {
+            var expr = ReadString(computed, "expr").Trim();
+
+            if (expr.Length == 0 || expr.Length > 200 || !FormulaChars.IsMatch(expr))
+            {
+                errors.Add($"{computedPath}.expr 为空或含非法字符（只允许数字、字母、下划线、+ - * / ( ) 与空格）。");
+                return null;
+            }
+
+            var vars = new Dictionary<string, FormulaRef>(StringComparer.Ordinal);
+
+            if (!computed.TryGetProperty("vars", out var varsEl) || varsEl.ValueKind != JsonValueKind.Object)
+            {
+                errors.Add($"{computedPath}.vars 必须是对象（变量名 → 取值来源）。");
+                return null;
+            }
+
+            foreach (var prop in varsEl.EnumerateObject())
+            {
+                if (prop.Value.ValueKind != JsonValueKind.Object)
+                {
+                    errors.Add($"{computedPath}.vars.{prop.Name} 必须是对象（column / field / const 三选一）。");
+                    return null;
+                }
+
+                var colRef = ReadString(prop.Value, "column");
+                var fieldRef = ReadString(prop.Value, "field");
+                var hasConst = prop.Value.TryGetProperty("const", out var constEl);
+                var kinds = (colRef.Length > 0 ? 1 : 0) + (fieldRef.Length > 0 ? 1 : 0) + (hasConst ? 1 : 0);
+
+                if (kinds != 1)
+                {
+                    errors.Add($"{computedPath}.vars.{prop.Name} 必须且只能指定 column / field / const 之一。");
+                    return null;
+                }
+
+                if (hasConst)
+                {
+                    if (constEl.ValueKind != JsonValueKind.Number || !constEl.TryGetDouble(out _))
+                    {
+                        errors.Add($"{computedPath}.vars.{prop.Name}.const 必须是数字。");
+                        return null;
+                    }
+
+                    vars[prop.Name] = new FormulaRef("const", constEl.GetRawText(), "");
+                }
+                else if (colRef.Length > 0)
+                {
+                    vars[prop.Name] = new FormulaRef("column", colRef, "");
+                }
+                else
+                {
+                    vars[prop.Name] = new FormulaRef("field", fieldRef, "");
+                }
+            }
+
+            foreach (Match m in Regex.Matches(expr, @"[A-Za-z_][A-Za-z0-9_]*"))
+            {
+                if (!vars.ContainsKey(m.Value))
+                {
+                    errors.Add($"{computedPath}.expr 使用了未定义变量：{m.Value}");
+                    return null;
+                }
+            }
+
+            var fRounding = ReadString(computed, "rounding").ToLowerInvariant();
+
+            if (fRounding.Length == 0)
+            {
+                fRounding = "none";
+            }
+
+            if (!RoundingModes.Contains(fRounding))
+            {
+                errors.Add($"{computedPath}.rounding 不支持：{fRounding}");
+                return null;
+            }
+
+            var fDecimals = ReadInt(computed, "decimals", -1);
+
+            if (fDecimals < -1 || fDecimals > 6)
+            {
+                errors.Add($"{computedPath}.decimals 必须是 -1（自动）或 0~6。");
+                return null;
+            }
+
+            return new ColumnComputation(
+                op, "", "", "", "", "", "", null, fRounding, fDecimals, vars, expr);
+        }
+
+        // 按样品分组统计：同一样品名的多行（复孔/平行）共享平均值与 RSD
+        if (op is "groupavg" or "grouprsd")
+        {
+            var target = ReadString(computed, "column");
+            var groupBy = ReadString(computed, "groupBy");
+
+            if (string.IsNullOrWhiteSpace(target) || string.IsNullOrWhiteSpace(groupBy))
+            {
+                errors.Add($"{computedPath}（{op}）必须提供 column（被统计列）与 groupBy（分组列）。");
+                return null;
+            }
+
+            var gRounding = ReadString(computed, "rounding").ToLowerInvariant();
+
+            if (gRounding.Length == 0)
+            {
+                gRounding = "none";
+            }
+
+            if (!RoundingModes.Contains(gRounding))
+            {
+                errors.Add($"{computedPath}.rounding 不支持：{gRounding}");
+                return null;
+            }
+
+            var gDecimals = ReadInt(computed, "decimals", -1);
+
+            if (gDecimals < -1 || gDecimals > 6)
+            {
+                errors.Add($"{computedPath}.decimals 必须是 -1（自动）或 0~6。");
+                return null;
+            }
+
+            return new ColumnComputation(
+                op, "", "", "", "", "", "", null, gRounding, gDecimals, null, "", target, groupBy);
+        }
+
         if (op != "externalstandard")
         {
-            errors.Add($"{computedPath}.op 不支持：{op}（可选 externalstandard / sumcolumns）");
+            errors.Add($"{computedPath}.op 不支持：{op}（可选 externalstandard / sumcolumns / formula / groupavg / grouprsd）");
             return null;
         }
 
@@ -881,7 +1048,14 @@ public sealed record ColumnComputation(
     string RefConcentrationField,
     IReadOnlyList<string>? SumColumns = null,
     string Rounding = "none",
-    int Decimals = -1);
+    int Decimals = -1,
+    IReadOnlyDictionary<string, FormulaRef>? Variables = null,
+    string Expression = "",
+    string TargetColumn = "",
+    string GroupBy = "");
+
+/// <summary>公式变量取值来源：Kind = column（本行某列）/ field（记录级字段）/ const（字面数字）。</summary>
+public sealed record FormulaRef(string Kind, string Value, string Extra = "");
 
 /// <summary>
 /// 字段的显示条件：当 <paramref name="Field"/> 的取值属于 <paramref name="Values"/> 时才显示。
