@@ -209,7 +209,8 @@ public sealed class ImportService(
             Str(item, "scope"),
             item.TryGetProperty("projectId", out var pid) && pid.ValueKind == JsonValueKind.Number
                 ? pid.GetInt32()
-                : null);
+                : null,
+            Str(item, "checkCode"));
 
         var (_, wasCreated) = await _templates.ImportAsync(request, ct);
 
