@@ -334,7 +334,14 @@ function display(row, column) {
     const decimals = Number.isInteger(comp.decimals) && comp.decimals >= 0
       ? comp.decimals
       : -1
-    if (decimals >= 0) return Number(raw).toFixed(decimals)
+    if (decimals >= 0) {
+      // 计算链内部保留全精度；修约/小数位只在展示（含打印）时生效
+      const mode = comp.rounding || 'none'
+      const rounded = mode && mode !== 'none'
+        ? roundValue(Number(raw), mode, decimals)
+        : Number(raw)
+      return rounded.toFixed(decimals)
+    }
     return formatNumber(Number(raw))
   }
 
@@ -383,8 +390,8 @@ function computedColumnValue(row, column, stack = []) {
 
     if (seen === 0) return ''
 
-    const decimals = Number.isInteger(c.decimals) ? c.decimals : -1
-    return roundValue(sum, c.rounding, decimals)
+    // 返回全精度值：下游计算列（如分组均值/RSD）用未修约值继续算
+    return sum
   }
 
   // 受限四则运算：变量 = 本行其他列 / 记录级字段 / 常量；缺值或除零返回空（算不出来 ≠ 0）
@@ -425,13 +432,6 @@ function computedColumnValue(row, column, stack = []) {
   }
 
   return (area / refArea) * concentration * dilution * extinctionRatio
-}
-
-function applyComputedRounding(value, c) {
-  const decimals = Number.isInteger(c?.decimals) ? c.decimals : -1
-  const mode = c?.rounding || 'none'
-  if (mode && mode !== 'none' && decimals >= 0) return roundValue(value, mode, decimals)
-  return value
 }
 
 function columnValueForFormula(row, key, stack) {
@@ -516,7 +516,8 @@ function evalFormula(row, c, stack) {
 
     const value = expr()
     if (pos !== tokens.length || !Number.isFinite(value)) return ''
-    return applyComputedRounding(value, c)
+    // 内部保留全精度，修约只在 display 层做
+    return value
   } catch {
     return ''
   }
@@ -551,11 +552,12 @@ function groupStatValue(row, c, stack) {
   if (!values.length) return ''
   const mean = values.reduce((a, b) => a + b, 0) / values.length
 
-  if (c.op === 'groupavg') return applyComputedRounding(mean, c)
+  // 返回值保持全精度（供下游计算列继续算），修约/小数位在 display 层处理
+  if (c.op === 'groupavg') return mean
   if (values.length < 2 || mean === 0) return ''
 
   const variance = values.reduce((acc, v) => acc + (v - mean) ** 2, 0) / (values.length - 1)
-  return applyComputedRounding((Math.sqrt(variance) / Math.abs(mean)) * 100, c)
+  return (Math.sqrt(variance) / Math.abs(mean)) * 100
 }
 
 /** 空串/非数字都返回 null：Number('') === 0 会把"没填"当成 0 参与计算。 */
