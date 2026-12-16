@@ -287,6 +287,7 @@ function formatRawNumber(value) {
 function display(row, column) {
   if (column.computation) {
     const raw = computedColumnValue(row, column)
+    if (typeof raw === 'string' && raw.startsWith('DBG:')) return raw
     if (raw === '' || raw === null || raw === undefined || !Number.isFinite(Number(raw))) return ''
     const decimals = Number.isInteger(column.computation.decimals) && column.computation.decimals >= 0
       ? column.computation.decimals
@@ -425,7 +426,7 @@ function evalFormula(row, c, stack) {
     const raw = String(c.expr || '')
     const compact = raw.replace(/\s+/g, '')
     const tokens = raw.match(/\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*|[()+\-*/]/g) || []
-    if (!tokens.length || tokens.join('') !== compact) return ''
+    if (!tokens.length || tokens.join('') !== compact) return 'DBG:token'
 
     let pos = 0
     const peek = () => tokens[pos]
@@ -472,10 +473,10 @@ function evalFormula(row, c, stack) {
     }
 
     const value = expr()
-    if (pos !== tokens.length || !Number.isFinite(value)) return ''
+    if (pos !== tokens.length || !Number.isFinite(value)) return 'DBG:tail:' + pos + '/' + tokens.length + ':' + value
     return applyComputedRounding(value, c)
-  } catch {
-    return ''
+  } catch (e) {
+    return 'DBG:' + (e && e.message ? e.message : String(e))
   }
 }
 
